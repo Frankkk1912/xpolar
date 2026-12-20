@@ -12,6 +12,12 @@ All notable changes to Zoteus are documented here. The format is based on
 
 ### Fixed
 
+## [0.12.0] - 2026-12-20
+
+### Changed
+
+- Version aligned with the XPOLAR 0.12.0 release (rename from AI4S Literature Workbench, in-Zotero agent chat sidebar with a local loopback helper, Claude Code / Codex CLI adapters, read-only Zotero MCP allowlist, Ask item-pane section, ephemeral evidence cards, PDF Reader attachment resolution, and 15s cached health polling). See the root CHANGELOG.
+
 ## [0.11.0] - 2026-12-10
 
 ### Changed

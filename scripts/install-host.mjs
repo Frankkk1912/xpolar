@@ -84,7 +84,7 @@ const HOSTS = {
       const manifestDest = join(base, ".qoder-plugin", "plugin.json");
       const manifest = {
         name: "xpolar",
-        version: "0.11.0",
+        version: "0.12.0",
         description: "Auditable literature retrieval, Zotero workflows, and evidence-traced writing.",
         displayName: "XPOLAR",
         homepage: "https://github.com/Frankkk1912/xpolar",
