@@ -427,6 +427,117 @@ test("a dropped helper fetch shows one offline notice and never leaks NetworkErr
   registration.unregister();
 });
 
+test("a helper export error that mentions fetch stays visible and does not mark the helper offline", async () => {
+  const pane = loadPane();
+  let section;
+  const registration = pane.register({
+    Zotero: {
+      locale: "en-US",
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    rootURI: "jar:fake.xpi!/",
+    trail: { loadItem: async () => model(), fingerprint: async () => "cards" },
+    artifacts: {
+      listForItem: async () => [project({
+        docx: { exists: true, path: "/data/reviews/user-0/alpha-review/exports/draft.vancouver.docx" },
+      })],
+      fingerprint: async () => "artifacts",
+      open: async () => ({ ok: true }),
+    },
+    client: {
+      health: async () => ({ state: "ready" }),
+      refreshReview: async () => {
+        const error = new Error("fetch failed");
+        error.code = "refresh_failed";
+        throw error;
+      },
+    },
+    schedule() { return 1; },
+    cancel() {},
+    log() {},
+  });
+  const doc = createDocument();
+  const body = createElement("section");
+  const item = { key: "ABCD1234", isRegularItem: () => true };
+  section.onInit({ body, doc, item });
+  await section.onAsyncRender({ body, doc, item });
+  await walkAll(body, ".refresh-word")[0].click();
+  const rendered = flatText(body);
+  assert.match(rendered, /fetch failed/);
+  assert.equal(rendered.includes("Refresh needs the local helper running"), false);
+  assert.equal(walkAll(body, ".helper-needed").length, 0);
+  assert.equal(walkAll(body, ".review-error").length, 1);
+  assert.equal(walkAll(body, ".refresh-word")[0].disabled, false);
+  registration.unregister();
+});
+
+test("a dropped refresh paint is retried so Refreshing does not stay stuck", async () => {
+  const pane = loadPane();
+  let section;
+  let poll = null;
+  let fingerprintCalls = 0;
+  let holdFingerprintCall = 0;
+  let releaseFingerprint = null;
+  let releaseRefresh = null;
+  const registration = pane.register({
+    Zotero: {
+      locale: "en-US",
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    rootURI: "jar:fake.xpi!/",
+    trail: { loadItem: async () => model(), fingerprint: async () => "cards" },
+    artifacts: {
+      listForItem: async () => [project({
+        docx: { exists: true, path: "/data/reviews/user-0/alpha-review/exports/draft.vancouver.docx" },
+      })],
+      fingerprint: async () => {
+        fingerprintCalls += 1;
+        if (holdFingerprintCall && fingerprintCalls === holdFingerprintCall) {
+          await new Promise((resolve) => { releaseFingerprint = resolve; });
+        }
+        return "artifacts-" + fingerprintCalls;
+      },
+      open: async () => ({ ok: true }),
+    },
+    client: {
+      health: async () => ({ state: "ready" }),
+      refreshReview: async () => {
+        await new Promise((resolve) => { releaseRefresh = resolve; });
+        return { ok: true };
+      },
+    },
+    schedule(fn) { poll = fn; return 1; },
+    cancel() {},
+    log() {},
+  });
+  const doc = createDocument();
+  const body = createElement("section");
+  const item = { key: "ABCD1234", isRegularItem: () => true };
+  section.onInit({ body, doc, item });
+  await section.onAsyncRender({ body, doc, item });
+
+  const refreshClick = walkAll(body, ".refresh-word")[0].click();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.match(flatText(body), /Refreshing/);
+
+  holdFingerprintCall = fingerprintCalls + 2;
+  const pollRun = poll();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.match(flatText(body), /Refreshing/);
+  releaseRefresh();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  holdFingerprintCall = 0;
+  if (releaseFingerprint) releaseFingerprint();
+  await pollRun;
+  await refreshClick;
+
+  const rendered = flatText(body);
+  assert.equal(rendered.includes("Refreshing"), false);
+  assert.match(rendered, /re-exported/);
+  assert.equal(walkAll(body, ".refresh-word")[0].disabled, false);
+  registration.unregister();
+});
+
 test("a XUL document with no head still shows Refresh and the empty state as HTML", async () => {
   const pane = loadPane();
   const xhtml = "http://www.w3.org/1999/xhtml";

@@ -401,8 +401,14 @@ var LiteratureEvidencePane = (function () {
     }
     async function paint(body, doc, item) {
       const state = stateFor(body);
-      if (state.painting) return;
+      if (state.painting) {
+        state.paintAgain = true;
+        if (item) state.item = item;
+        if (doc) state.doc = doc;
+        return;
+      }
       state.painting = true;
+      state.paintAgain = false;
       if (item) state.item = item;
       if (doc) state.doc = doc;
       const fallback = { status: "unavailable", unavailableReason: "unreadable", source: "none", cards: [], warnings: [] };
@@ -496,8 +502,11 @@ var LiteratureEvidencePane = (function () {
             catch (error) {
               const code = error && error.code;
               const raw = error && error.message ? String(error.message) : "";
+              // Client fetch failures are already helper_down/unreachable. A raw
+              // NetworkError is only treated as offline when the error has no code,
+              // so a helper export failure whose message mentions fetch stays visible.
               const offline = code === "helper_down" || code === "unreachable"
-                || /NetworkError|fetch failed|Failed to fetch|ECONNREFUSED/i.test(raw);
+                || (!code && /NetworkError when attempting to fetch resource/i.test(raw));
               if (offline) {
                 state.helperOnline = false;
                 state.refreshError = null;
@@ -536,6 +545,10 @@ var LiteratureEvidencePane = (function () {
       }
       finally {
         state.painting = false;
+        if (state.paintAgain) {
+          state.paintAgain = false;
+          await paint(body, state.doc, state.item);
+        }
       }
     }
     let registeredID = false;
