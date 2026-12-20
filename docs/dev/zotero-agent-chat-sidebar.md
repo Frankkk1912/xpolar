@@ -6,6 +6,10 @@ rename). Nothing here was prototyped. CLI flags below come from the public
 Claude Code and Codex CLI docs as of this writing; the first implementation
 spike must re-check them against the binaries users actually have.
 
+Frank reviewed the decision checklist on 2026-12-20 and approved items #2–#12
+as written. Item #1 was updated: MVP must support **both** Claude Code CLI and
+Codex CLI. The approved checklist is recorded in §4.
+
 Related: [Zotero add-on](../zotero-xpi.md), [traceable reviews](../traceable-reviews.md),
 [evidence-card schema](../../skills/literature-writing/references/evidence-card-schema.md),
 [draft markers and export](../../skills/literature-writing/references/draft-markers-and-export.md),
@@ -15,18 +19,25 @@ Related: [Zotero add-on](../zotero-xpi.md), [traceable reviews](../traceable-rev
 
 Keep the v0.11.0 Evidence section as the read-only card renderer. Add a second
 item-pane section that talks to a **local helper process**, not to a CLI spawned
-inside Zotero. The helper launches the user's already-signed-in **Claude Code
-CLI** (recommended first target), wires only the existing MCP servers
-`ai4s-literature-zotero` and, if needed later, `ai4s-literature-fulltext`, and
-streams a structured answer whose citations reuse `LiteratureEvidenceReader`.
+inside Zotero. The helper exposes one protocol and two adapters: the user's
+already-signed-in **Claude Code CLI** and **Codex CLI**. The chat section lets
+the user pick from the agents the helper actually detected and found signed in.
+Both adapters wire only the existing MCP server `ai4s-literature-zotero` in
+MVP (`ai4s-literature-fulltext` stays unloaded) and stream a structured answer
+whose citations reuse `LiteratureEvidenceReader`.
 
-MVP is one open PDF or one selected regular item, one agent, read-only Q&A,
-ephemeral evidence cards, PDF page jumps, and a handoff sentence that sends the
-user back to the existing host agent for draft and Word export. The add-on
-still never writes the library, never stores a model key, and never grows a
-Sci-Hub or other shadow-library path.
+Codex runs only under a dedicated `CODEX_HOME`. The helper never installs into
+or modifies the default `~/.codex`. Codex MCP approval and the read-only
+allowlist are MVP spike and MVP implementation work, not a v2 follow-up.
 
-Do not start coding until the decision checklist at the end is signed off.
+MVP is one open PDF or one selected regular item, a choice between the two
+signed-in CLIs, read-only Q&A, ephemeral evidence cards, PDF page jumps, and a
+handoff sentence that sends the user back to the existing host agent for draft
+and Word export. The add-on still never writes the library, never stores a
+model key, and never grows a Sci-Hub or other shadow-library path.
+
+Frank approved the decision checklist on 2026-12-20, with item #1 updated to
+both CLIs. Implementation may start from that approved list.
 
 ## 1. Background and goals
 
@@ -109,11 +120,13 @@ a second writing environment in MVP.
 | In | Out |
 | --- | --- |
 | Current Reader PDF, or the selected regular item in the library tab | Multi-item or collection Q&A |
-| One agent: Claude Code CLI | Switching agents in the UI |
+| Both Claude Code CLI and Codex CLI, behind one helper protocol | Extra agents beyond those two CLIs |
+| UI agent selector listing detected and signed-in agents | Silent fallback to an unsigned-in or missing CLI |
 | Read-only Q&A grounded in that item | Saving cards, notes, tags, drafts, or exports from the sidebar |
 | Ephemeral cards in the chat transcript, same jump rules as Evidence | Writing `evidence.jsonl` |
 | Clear handoff copy: continue in the already-installed host agent for close reading, draft, and Word | `review_export` / `docx` from Zotero |
-| Detect CLI install and login; guide sign-in | Storing or displaying tokens |
+| Detect each CLI install and login; guide sign-in | Storing or displaying tokens |
+| Dedicated Codex `CODEX_HOME`; Codex MCP approval and read-only allowlist verified in the MVP spike | Writing or installing into the default `~/.codex` |
 
 `close_reading_text` is **not** an MVP tool. It requires a prepared revision
 from `close_reading_prepare` (`runtime/src/features/close-reading/reading.ts`),
@@ -128,7 +141,8 @@ write the private store and can open a browser (`fulltext_session_open`,
 ### Future (v2+)
 
 - Multi-item and collection Q&A, still with an explicit scope chip in the UI.
-- Multi-agent switching (Claude Code and Codex CLI), one session at a time.
+- Additional local agents beyond Claude Code CLI and Codex CLI, still one
+  in-flight session at a time.
 - Sidebar actions that only **open or refresh** an existing draft under
   `<dataDir>/reviews/...`; apply/export still needs the host agent or a later
   confirmed write path.
@@ -137,30 +151,48 @@ write the private store and can open a browser (`fulltext_session_open`,
 - Saving a chat quote as an evidence card, through the existing
   `review_evidence_add` verifier, after an explicit confirm.
 
-### First agent: Claude Code CLI, not Codex CLI
+### MVP adapters: Claude Code CLI and Codex CLI
+
+Both CLIs are already first-class XPOLAR hosts. MVP ships both behind one
+helper adapter interface. The UI never talks to `claude` or `codex` directly.
 
 | | Claude Code CLI | Codex CLI |
 | --- | --- | --- |
 | Already a first-class XPOLAR host | Yes. `.claude-plugin/plugin.json`, marketplace install, `.mcpb` servers | Yes. `.codex-plugin/plugin.json`, `.mcp.json` |
 | Non-interactive run | `claude -p` / `--print` | `codex exec` |
 | Stream | `--output-format stream-json` (plus `--verbose --include-partial-messages` for token deltas) | `codex exec --json` JSONL (`thread.started`, `item.*`, `turn.completed`, `turn.failed`) |
-| Per-run MCP config | `--mcp-config` and `--strict-mcp-config` (ignore user/plugin MCP lists) | MCP lives in `config.toml`; `-c mcp_servers.…` overrides exist, but isolation wants a dedicated `CODEX_HOME` so the user's `~/.codex/config.toml` is not rewritten |
+| Per-run MCP config | `--mcp-config` and `--strict-mcp-config` (ignore user/plugin MCP lists) | Dedicated `CODEX_HOME` with its own `config.toml`. Never install into or modify the default `~/.codex` |
 | Built-in tool lock | `--tools ""` disables built-ins; docs say this flag does not affect MCP tools. `--restricted` removes command/code tools | Default `codex exec` sandbox is already `read-only` |
-| MCP allowlist | `--allowedTools` / `--disallowedTools` with `mcp__<server>__<tool>` names | `enabled_tools` / `disabled_tools` on the server table |
-| Structured final JSON | `--json-schema` in print mode | No equivalent first-class schema flag in the public exec docs reviewed here |
-| Login probe | `claude auth status` JSON, exit 0 if logged in; `authMethod` is `none` / `claude.ai` / `oauth_token` / `api_key` / … | `codex login status`. Presence is not validity: a stale token can still look logged in until `exec` fails |
-| Sign-in | `claude auth login` (browser). Never collect the token in Zotero | `codex login` (browser or device code) |
+| MCP allowlist | `--allowedTools` / `--disallowedTools` with `mcp__<server>__<tool>` names | `enabled_tools` / `disabled_tools` on the server table, plus a verified approval mode so `exec` does not cancel MCP calls |
+| Structured final JSON | `--json-schema` in print mode | No equivalent first-class schema flag in the public exec docs reviewed here; the helper validates the final message against the same answer schema |
+| Login probe | `claude auth status` JSON, exit 0 if logged in; `authMethod` is `none` / `claude.ai` / `oauth_token` / `api_key` / … | `codex login status` against the dedicated `CODEX_HOME`. Presence is not validity: a stale token can still look logged in until `exec` fails |
+| Sign-in | `claude auth login` (browser). Never collect the token in Zotero | `codex login` with `CODEX_HOME` pointed at the dedicated directory (browser or device code) |
 
-**Recommendation:** ship Claude Code CLI first. XPOLAR already treats it as a
-plugin host, `--strict-mcp-config` plus `--mcp-config` can attach
-`ai4s-literature-zotero` without editing `~/.claude.json`, `--json-schema` can
-force the evidence-card answer contract, and `claude auth status` is a
-machine-readable login check that does not print secrets. Codex CLI is the
-second adapter: same helper protocol, different spawn/auth/MCP flags, after
-the Claude path works on macOS, Windows, and Linux.
+**Approved MVP rule:** support both CLIs. The helper keeps an adapter
+abstraction (`detect`, `authStatus`, `startTurn`, `cancel`) so Claude Code CLI
+and Codex CLI share the same loopback protocol, SSE events, allowlist, and
+answer schema. The chat section shows an agent selector populated from
+`GET /v1/health`: only CLIs that were found **and** signed in are selectable.
+A missing or signed-out CLI stays visible as a status row with a sign-in
+action; it is not silently substituted.
 
-Codex remains a supported **host** for the rest of XPOLAR. This choice is only
-about which local CLI the Zotero sidebar launches in MVP.
+Codex isolation is mandatory in MVP:
+
+- Create and use a dedicated `CODEX_HOME` under the existing workbench data
+  dir (for example `<dataDir>/agent-chat/codex-home/`), mode 700.
+- Copy or link only what the spike proves is required for the already-saved
+  Codex login to work. Do not run `codex mcp add`, `codex login`, or any
+  other write against the default `~/.codex`.
+- Put the XPOLAR MCP table, `enabled_tools` allowlist, `read-only` sandbox,
+  and the approval mode that the spike proves is required into that dedicated
+  home only.
+- The MVP spike must record a real `codex exec --json --sandbox read-only`
+  run that successfully calls an allowlisted `ai4s-literature-zotero` tool.
+  Historical reports that MCP calls cancel unless approval is `approve` are
+  an MVP blocker, not a v2 note.
+
+Claude remains the simpler adapter (`--strict-mcp-config`, `--json-schema`,
+`claude auth status`), but it is not allowed to ship alone.
 
 ## 3. Architecture and technical design
 
@@ -196,11 +228,13 @@ build the chat inside the Reader iframe.
 UX flow:
 
 1. User selects a paper or opens its PDF.
-2. Chat section shows agent status: CLI missing, installed but signed out,
-   helper not running, or ready. Status copy follows the onboarding rule:
-   say what works and what the user must do, never "runtime not built".
-3. User asks a question. Composer may include the current physical page and
-   the current text selection when those can be read (see 3.3).
+2. Chat section shows helper status and an agent selector. Each of Claude
+   Code CLI and Codex CLI is listed as missing, installed but signed out, or
+   ready. Only ready agents can be chosen. Status copy follows the onboarding
+   rule: say what works and what the user must do, never "runtime not built".
+3. User picks a ready agent and asks a question. Composer may include the
+   current physical page and the current text selection when those can be
+   read (see 3.3).
 4. Tokens stream into the transcript. Tool calls show as short status lines
    ("Reading PDF text"), not as raw MCP JSON.
 5. When the turn ends, the helper returns a structured answer. The add-on
@@ -210,10 +244,11 @@ UX flow:
 6. Clicking a card calls the existing `openCard` path in
    `literature-metrics/bootstrap.js` (`LiteratureEvidenceReader.createDesktop`).
 7. Footer actions in MVP: **Stop**, **New question**, **Copy handoff**.
-   Handoff text names the item key, the question, and the card ids or quotes,
-   and tells the user to continue in Claude Code / Codex with the installed
-   XPOLAR plugin for close reading, `review_evidence_add`, draft, and
-   `review_export` (`docx` for Word). The sidebar does not open Word.
+   Handoff text names the item key, the question, the agent used, and the
+   card ids or quotes, and tells the user to continue in Claude Code / Codex
+   with the installed XPOLAR plugin for close reading, `review_evidence_add`,
+   draft, and `review_export` (`docx` for Word). The sidebar does not open
+   Word.
 
 Locale: follow `Zotero.locale` the same way `evidence-pane.js` does (`zh` vs
 `en`). New Fluent messages stay attributes only, matching
@@ -232,8 +267,8 @@ Two spawn options:
 | --- | --- | --- |
 | Who owns PATH, `.cmd` shims, spaces in paths | Privileged Gecko JS. The add-on has no spawn helper today | Node, same world as `scripts/spawn-command.mjs` and `scripts/launch-plugin-mcp.mjs` |
 | Streaming stdout | Possible, awkward, easy to stall the UI thread | Natural: helper reads JSONL, add-on reads SSE or a local socket |
-| Cancel / timeout / kill process group | Easy to leak `claude` children when Zotero quits | Helper owns the child and a watchdog |
-| MCP server lifetime | Add-on would have to write MCP config and inherit env | Helper writes a session-only MCP file under the data dir |
+| Cancel / timeout / kill process group | Easy to leak CLI children when Zotero quits | Helper owns the child and a watchdog |
+| MCP server lifetime | Add-on would have to write MCP config and inherit env | Helper writes a session-only MCP file or dedicated `CODEX_HOME` under the data dir |
 | Crash blast radius | A stuck CLI is inside Zotero | Zotero stays up; chat section shows helper-down |
 
 **Recommendation:** helper daemon. Direct `Subprocess` is acceptable only as a
@@ -243,7 +278,8 @@ Proposed pieces (names are suggestions; keep them out of the MCP server IDs):
 
 ```
 Zotero add-on  --loopback HTTP-->  xpolar chat helper (Node 22.13+)
-                                      |-- spawn: claude -p ...   (MVP)
+                                      |-- adapter: claude -p ...
+                                      |-- adapter: codex exec ...  (dedicated CODEX_HOME)
                                       |-- spawn: node runtime/bundle/index.mjs
                                       |     MCP id ai4s-literature-zotero
                                       '-- session files under <dataDir>/agent-chat/
@@ -257,14 +293,26 @@ The helper is a new small Node program, not a third MCP server. It reuses:
 - Windows spawn rules in `scripts/spawn-command.mjs`: never `shell: true` for
   a path with spaces; `.cmd` shims need the documented quoting or a JS entry.
 
+Adapter contract (helper-internal; the add-on never sees CLI argv):
+
+| Method | Result |
+| --- | --- |
+| `detect()` | Absolute binary path and `--version`, or missing |
+| `authStatus()` | `{ logged_in, method }` with no token material |
+| `startTurn(request)` | JSONL/stream events normalized to helper SSE |
+| `cancel(turn)` | Kill the CLI process group |
+
 IPC contract (loopback only, `127.0.0.1`, random port, pairing token):
 
 | Direction | Payload |
 | --- | --- |
-| Add-on → helper | `POST /v1/turns` `{ item_key, library, attachment_key?, page?, selection?, question, locale }` |
+| Add-on → helper | `POST /v1/turns` `{ agent, item_key, library, attachment_key?, page?, selection?, question, locale }` where `agent` is `claude-code` or `codex` |
 | Helper → add-on | `text/event-stream`: `status`, `token`, `tool`, `card`, `error`, `done` |
 | Add-on → helper | `POST /v1/turns/:id/cancel` |
-| Either | `GET /v1/health` `{ helper_version, agent, cli_found, logged_in, mcp_ready }` — no tokens, no env dump |
+| Either | `GET /v1/health` `{ helper_version, mcp_ready, agents: [{ id, cli_found, logged_in, version }] }` — no tokens, no env dump |
+
+The helper rejects a turn whose `agent` is missing, unknown, not found, or
+not signed in. It does not fall through to the other CLI.
 
 Pairing: helper writes a mode-600 file under the existing data dir (for
 example `<dataDir>/agent-chat/helper.json` with port + token). The add-on
@@ -284,17 +332,18 @@ Lifecycle:
 - Cancel sends SIGTERM to the CLI process group, then SIGKILL after a short
   grace period. Partial transcript stays visible and is marked cancelled.
 - Timeouts: helper start, CLI spawn, MCP connect (Claude already waits up to
-  `MCP_TIMEOUT`, default 30s, when `-p` is combined with `--mcp-config`),
+  `MCP_TIMEOUT`, default 30s, when `-p` is combined with `--mcp-config`;
+  Codex `startup_timeout_sec` must be set high enough for the local bundle),
   first token, and whole-turn. Each maps to a distinct UI error.
 - Zotero shutdown asks the helper to cancel and exit. A leftover helper must
-  not keep a `claude` child alive.
+  not keep a `claude` or `codex` child alive.
 
-Error states the UI must distinguish: CLI not found; CLI found but signed out;
-helper not running; MCP server failed to start (Zotero local API off is the
-usual cause: Settings → Advanced → allow other applications to communicate
-with Zotero); turn timeout; user cancel; model/auth error from the CLI;
-structured output failed validation (show the raw answer as unverified prose,
-no cards).
+Error states the UI must distinguish: helper not running; selected CLI not
+found; selected CLI found but signed out; MCP server failed to start (Zotero
+local API off is the usual cause: Settings → Advanced → allow other
+applications to communicate with Zotero); Codex MCP call cancelled or denied;
+turn timeout; user cancel; model/auth error from the CLI; structured output
+failed validation (show the raw answer as unverified prose, no cards).
 
 ### 3.3 MCP wiring and context injection
 
@@ -343,16 +392,29 @@ claude -p --output-format stream-json --verbose --include-partial-messages
 asks for the answer contract in 3.6. The prompt is passed as argv or stdin,
 never interpolated through a shell.
 
-Codex later: `codex exec --json --sandbox read-only`, dedicated `CODEX_HOME`
-that copies auth but not the user's MCP table, `-c` overrides for
-`mcp_servers.ai4s-literature-zotero` with `enabled_tools` set to the same
-allowlist. Do not run `codex mcp add` against the user's real config.
+Codex MVP argv (illustrative; spike must confirm on the installed version):
+
+```text
+CODEX_HOME=<dataDir>/agent-chat/codex-home
+codex exec --json --sandbox read-only
+  -c 'mcp_servers.ai4s-literature-zotero.enabled_tools=[...]'
+  <prompt>
+```
+
+The dedicated `CODEX_HOME` holds the MCP server table, the same read-only
+`enabled_tools` allowlist, `required = true` so a failed MCP start fails the
+turn, and the approval mode the spike proves is required for non-interactive
+MCP calls. `-c` overrides may supplement that home; they must not be applied
+against the user's default `~/.codex`. Do not run `codex mcp add` against the
+user's real config. Do not pass `--dangerously-bypass-approvals-and-sandbox`
+or `--yolo`.
 
 Context the helper injects into the system/prompt preamble, gathered by the
 **add-on** (Zotero APIs) and sent in `POST /v1/turns`:
 
 | Field | Source |
 | --- | --- |
+| `agent` | Selector: `claude-code` or `codex` |
 | `item_key`, `library_type`, `library_id` | Selected regular item, or the Reader tab's parent item |
 | `attachment_key` | Open PDF attachment when `tabType === "reader"` |
 | `page` | Current physical page, 1-based, if a stable Reader API is confirmed in the spike. Until then, omit rather than guess |
@@ -397,7 +459,8 @@ mode still exposes local writers (`runtime/src/server.ts` `selectActiveTools`).
 
 ### 3.4 Cross-platform CLI discovery and auth
 
-Discovery order, same on macOS, Windows, and Linux:
+Discovery order, same on macOS, Windows, and Linux, run separately for
+`claude` and `codex`:
 
 1. Optional user override path stored in the helper's own settings file under
    the existing data dir (path only, never a token).
@@ -405,8 +468,9 @@ Discovery order, same on macOS, Windows, and Linux:
 3. Well-known install locations the GUI `PATH` often misses, for example
    Homebrew and `~/.local/bin` on macOS/Linux, and npm / native installer
    dirs on Windows (`claude.cmd`, `codex.cmd`).
-4. Give up with a plain "Claude Code is not installed" state and a link to
-   the vendor install page. Do not install the CLI for the user.
+4. Give up with a plain "Claude Code is not installed" or "Codex CLI is not
+   installed" state and a link to the vendor install page. Do not install
+   either CLI for the user.
 
 Windows: resolve `.cmd` through the same rules as `scripts/spawn-command.mjs`.
 A Zotero-launched helper does not get a login-shell `PATH`; the helper should
@@ -420,15 +484,21 @@ only booleans and `authMethod`):
 - Claude: `claude auth status`. Exit 1 or `authMethod: "none"` → signed out.
   If the user is on `api_key` rather than a Claude subscription, still allow
   the run: the goal is to reuse whatever login the CLI already has, not to
-  force a billing mode. Do not read `~/.claude` credential files.
-- Codex (v2): `codex login status` for a first hint, then treat the first
-  `turn.failed` 401 as signed out.
+  force a billing mode. Do not read `~/.claude` credential files into logs
+  or the UI.
+- Codex: run `codex login status` with `CODEX_HOME` set to the dedicated
+  directory. Use it as a first hint, then treat the first `turn.failed` 401
+  as signed out. If the dedicated home cannot see the user's existing Codex
+  login, the spike must document the minimal, read-only reuse path. The
+  helper still must not write `~/.codex`.
 
-Sign-in guide: a button **Sign in to Claude Code** asks the helper to open
-the vendor login in the system terminal or browser (`claude auth login` /
-`codex login`). The add-on never shows a token field. This matches
-`INSTALL.md`: keys never go through chat. After the user returns, the section
-re-runs the status probe.
+Sign-in guide: **Sign in to Claude Code** or **Sign in to Codex** asks the
+helper to open the vendor login in the system terminal or browser
+(`claude auth login` / `codex login`). Codex sign-in for this feature uses
+the dedicated `CODEX_HOME`, not a rewrite of `~/.codex`. The add-on never
+shows a token field. This matches `INSTALL.md`: keys never go through chat.
+After the user returns, the section re-runs the status probe and refreshes
+the selector.
 
 The helper must not copy `zotero.env` into the CLI environment beyond what
 the MCP child already loads through `loadStartupEnvFiles()` in
@@ -439,15 +509,17 @@ pairing tokens, or `auth status` raw JSON.
 
 Threats: the model edits the Zotero library; the CLI runs a shell; the CLI
 writes files; a prompt in the PDF jailbreaks the tool policy; the helper
-becomes an open localhost proxy.
+becomes an open localhost proxy; a Codex run mutates the user's real
+`~/.codex`.
 
 Layers, all required in MVP:
 
-1. **CLI flags** as in 3.3: no built-in Bash/Edit/Write; strict MCP config;
-   Codex `read-only` sandbox when that adapter exists.
+1. **CLI flags** as in 3.3: Claude has no built-in Bash/Edit/Write and uses
+   strict MCP config; Codex uses `--sandbox read-only` and a dedicated
+   `CODEX_HOME`.
 2. **MCP allowlist** enforced twice: CLI `--allowedTools` / `enabled_tools`,
    and a helper-side reject if a `tool` event names anything else (cancel the
-   turn).
+   turn). The same allowlist applies to both adapters.
 3. **MCP process env:** `LITERATURE_ZOTERO_MCP_TOOL_PROFILE=workbench`.
    Optional `ZOTEUS_READ_ONLY=true` as extra hiding of library writers, with
    the allowlist still in force.
@@ -455,12 +527,15 @@ Layers, all required in MVP:
    fetching from shadow libraries; quotes must come from tool results.
 5. **Filesystem:** helper session dir under `<dataDir>/agent-chat/` mode 700.
    CLI `cwd` is that empty session dir, not the user's home or the Zotero
-   data directory. The add-on continues to refuse evidence symlinks
-   (`evidence-trail.js`).
+   data directory. Codex `CODEX_HOME` is a subdirectory of that tree. The
+   add-on continues to refuse evidence symlinks (`evidence-trail.js`).
 6. **Network:** helper listens on loopback only; every request needs the
    pairing token; no CORS for random web pages.
 7. **Add-on:** chat UI has no control that calls Zotero item save, note
    save, or `plugin-channel` apply jobs.
+8. **Codex home isolation:** refuse to start a Codex turn if the dedicated
+   `CODEX_HOME` is missing, is a symlink, or resolves to the default
+   `~/.codex`.
 
 PDF text is untrusted. The structured-output validator (3.6) drops cards
 whose `item_key` is not the scoped item, and the page-jump planner already
@@ -536,13 +611,18 @@ the existing writing path: saved cards, `[@EC-…]` markers,
 `review_verify_draft`, then `review_export` with `format: "docx"` for Word
 (`skills/literature-writing/references/draft-markers-and-export.md`).
 
+Claude can be asked for this object with `--json-schema`. Codex has no
+equivalent flag in the docs reviewed here, so the Codex adapter extracts the
+final agent message and runs the same helper-side validator. A Codex answer
+that is not valid JSON for this schema is shown as unverified prose.
+
 ## 4. Risks, effort, and open decisions
 
 ### Risks and trade-offs
 
 | Risk | Why it is real here | Mitigation |
 | --- | --- | --- |
-| GUI `PATH` cannot see `claude` | Zotero is not a login shell | Helper PATH rebuild; override path; clear missing-CLI state |
+| GUI `PATH` cannot see `claude` or `codex` | Zotero is not a login shell | Helper PATH rebuild; override path; clear missing-CLI state |
 | Windows `.cmd` and spaced paths | Already bit this repo (`scripts/spawn-command.mjs`) | Same spawn helper; absolute paths |
 | `ZOTEUS_READ_ONLY` looks safe but is not | `LOCAL_ONLY_TOOLS` still writes review files | Allowlist + helper reject |
 | Claude/Codex flag drift | CLIs change often | Pin a minimum CLI version in the spike; health reports `--version` |
@@ -551,21 +631,25 @@ the existing writing path: saved cards, `[@EC-…]` markers,
 | Helper is a new process users must trust | Loopback daemon | Token file mode 600, loopback only, no secret echo |
 | Streaming UI in Zotero XUL/HTML mix | Evidence pane already had to use XHTML `createElementNS` | Reuse that DOM rule; keep the transcript in the section body |
 | Users expect draft/Word in the sidebar | Export writes `<project>/exports/` | Handoff only in MVP |
-| Accidental second config directory | Rename left `ai4s-literature-workbench` and `literature-zotero-mcp` in place | Helper state lives under the existing data dir |
-| Codex MCP approval in `exec` | Historical reports that MCP calls cancel unless approval is `approve` | Another reason Claude is first; Codex spike must prove a read-only allowlist run |
+| Accidental second config directory | Rename left `ai4s-literature-workbench` and `literature-zotero-mcp` in place | Helper state and dedicated `CODEX_HOME` live under the existing data dir |
+| Codex MCP approval in `exec` | Historical reports that MCP calls cancel unless approval is `approve` | MVP spike must prove a read-only allowlist run; do not ship Codex until that run succeeds |
+| Codex mutates `~/.codex` | Default CLI home is the user's real config | Dedicated `CODEX_HOME`; refuse to start if it resolves to `~/.codex` |
+| Two adapters drift apart | Different streams, auth, and schema flags | One helper protocol, one answer schema, one allowlist; adapter tests with fake `claude` and fake `codex` binaries |
 | Scope creep into fulltext fetch | Fulltext MCP can download and open a browser | Unloaded in MVP |
 
 ### Effort (technical, not calendar)
 
 Implementation touches four areas:
 
-1. **New helper** (Node): discovery, auth probe, Claude spawn, JSONL parse,
-   MCP session file, allowlist, cancel/timeouts, loopback server. Medium-high:
-   new process, three operating systems, CLI drift.
-2. **Add-on UI**: one ItemPaneManager section, health states, transcript,
-   card render by extracting shared bits from `evidence-pane.js` without
-   changing Evidence behaviour. Medium. Must keep Fluent attribute-only
-   messages and bootstrap isolation.
+1. **New helper** (Node): discovery and auth probe for both CLIs, adapter
+   interface, Claude and Codex spawn, JSONL parse, MCP session file,
+   dedicated `CODEX_HOME`, allowlist, cancel/timeouts, loopback server.
+   High: new process, two CLIs, three operating systems, CLI drift, and a
+   Codex MCP-approval proof.
+2. **Add-on UI**: one ItemPaneManager section, agent selector, health states,
+   transcript, card render by extracting shared bits from `evidence-pane.js`
+   without changing Evidence behaviour. Medium. Must keep Fluent
+   attribute-only messages and bootstrap isolation.
 3. **Runtime:** preferably **no** MCP tool changes in MVP. Optional later:
    a dedicated chat profile. Do not rename servers or env vars.
 4. **Packaging / docs:** ship the helper next to the existing bundles;
@@ -573,60 +657,84 @@ Implementation touches four areas:
    reports the XPI (found vs loaded). Docs and install manifests after the
    feature exists.
 
-The invasive part is the helper plus Windows/macOS process control. The
-add-on work is smaller if it reuses Evidence rendering and Reader open.
+The invasive part is the helper plus Windows/macOS process control for two
+CLIs. The add-on work is smaller if it reuses Evidence rendering and Reader
+open. Codex is no longer a follow-on adapter; its isolation and allowlist
+proof sit on the MVP critical path.
 
-### Decision checklist for Frank
+### Decision checklist
 
-Approve or change each line before coding:
+Frank approved this list on 2026-12-20. Items #2–#12 were approved as
+written. Item #1 was updated to require both CLIs in MVP.
 
-1. MVP agent is **Claude Code CLI**; Codex CLI is a second adapter.
-2. Process model is a **local helper**, not in-Zotero `Subprocess`.
-3. UI is a **new item-pane section**, visible in library and Reader tabs;
-   Reader iframe is not the chat host.
-4. MVP scope is **current PDF / selected item only**, one in-flight turn.
-5. Answers use **ephemeral cards**; nothing is written to `evidence.jsonl`.
-6. MCP allowlist is the read-only subset in §3.3; Fulltext MCP stays off.
-7. `ZOTEUS_READ_ONLY` is optional extra, not the safety boundary.
-8. No new API-key UI; reuse CLI login; never display tokens.
-9. Draft and Word stay a **handoff** to the existing host-agent export path.
-10. Naming stays: `ai4s-literature-zotero`, `ai4s-literature-fulltext`,
-    `AI4S_*`, `literature-zotero-mcp` data dir, add-on id
-    `literature-metrics@frank-ai4s.local`.
-11. No Sci-Hub or shadow-library route, including through the CLI's own web
-    tools (`WebFetch` / `WebSearch` stay disallowed).
-12. Minimum Zotero remains 7.0, same as the Evidence section
-    (`strict_min_version` in `literature-metrics/manifest.json`).
+1. **Approved with change (2026-12-20):** MVP supports **both Claude Code
+   CLI and Codex CLI**, behind one helper adapter protocol and a UI agent
+   selector of detected and signed-in agents. Codex uses a dedicated
+   `CODEX_HOME` and never installs into or modifies the default `~/.codex`.
+   Codex MCP approval and the read-only allowlist are verified in the MVP
+   spike and MVP PRs.
+2. **Approved (2026-12-20):** Process model is a **local helper**, not
+   in-Zotero `Subprocess`.
+3. **Approved (2026-12-20):** UI is a **new item-pane section**, visible in
+   library and Reader tabs; Reader iframe is not the chat host.
+4. **Approved (2026-12-20):** MVP scope is **current PDF / selected item
+   only**, one in-flight turn.
+5. **Approved (2026-12-20):** Answers use **ephemeral cards**; nothing is
+   written to `evidence.jsonl`.
+6. **Approved (2026-12-20):** MCP allowlist is the read-only subset in §3.3;
+   Fulltext MCP stays off.
+7. **Approved (2026-12-20):** `ZOTEUS_READ_ONLY` is optional extra, not the
+   safety boundary.
+8. **Approved (2026-12-20):** No new API-key UI; reuse CLI login; never
+   display tokens.
+9. **Approved (2026-12-20):** Draft and Word stay a **handoff** to the
+   existing host-agent export path.
+10. **Approved (2026-12-20):** Naming stays: `ai4s-literature-zotero`,
+    `ai4s-literature-fulltext`, `AI4S_*`, `literature-zotero-mcp` data dir,
+    add-on id `literature-metrics@frank-ai4s.local`.
+11. **Approved (2026-12-20):** No Sci-Hub or shadow-library route, including
+    through the CLI's own web tools (`WebFetch` / `WebSearch` stay
+    disallowed).
+12. **Approved (2026-12-20):** Minimum Zotero remains 7.0, same as the
+    Evidence section (`strict_min_version` in
+    `literature-metrics/manifest.json`).
 
 ### Suggested PR breakdown
 
 Each PR should be reviewable on its own. None of them belong in this design
-PR.
+PR. Codex work is part of MVP, not a v2 leftover.
 
-1. **Spike notes** (`docs/dev/`): record real `claude --version`,
-   `auth status` shape, stream-json events, `--tools ""` with MCP, and
-   Reader page/selection reads on Zotero 7 and 10, Windows and macOS.
-2. **Helper skeleton:** health, pairing file, CLI discovery, auth probe, no
-   Zotero UI yet. Tests with a fake `claude` binary.
-3. **Claude turn runner:** spawn, stream-json parse, cancel, timeouts,
-   session MCP file launching `runtime/bundle/index.mjs` as
-   `ai4s-literature-zotero`, allowlist enforcement.
-4. **Answer schema:** JSON Schema, validator, quote/page rules, fixture
-   transcripts.
-5. **Add-on chat section:** ItemPaneManager registration, health/error
-   states, composer, Stop. Helper still stubbed.
-6. **Wire add-on to helper:** loopback client, SSE, cancel on section
-   destroy and Zotero shutdown.
-7. **Card render and page jump:** reuse `LiteratureEvidenceReader`; keep
+1. **Spike notes** (`docs/dev/`): record real `claude --version` and
+   `codex --version`; Claude `auth status` shape and stream-json events;
+   `--tools ""` with MCP; Codex `login status`, `codex exec --json`,
+   dedicated `CODEX_HOME` that does not touch `~/.codex`; a successful
+   allowlisted `ai4s-literature-zotero` MCP call under `--sandbox read-only`
+   and the approval mode that made it succeed; Reader page/selection reads
+   on Zotero 7 and 10, Windows and macOS.
+2. **Helper skeleton:** health with per-agent `cli_found` / `logged_in`,
+   pairing file, discovery and auth probe for both CLIs, no Zotero UI yet.
+   Tests with fake `claude` and fake `codex` binaries.
+3. **Adapter interface and Claude turn runner:** spawn, stream-json parse,
+   cancel, timeouts, session MCP file launching `runtime/bundle/index.mjs`
+   as `ai4s-literature-zotero`, allowlist enforcement.
+4. **Codex turn runner (MVP):** dedicated `CODEX_HOME`, `codex exec --json
+   --sandbox read-only`, same allowlist, helper-side reject of tools outside
+   it, proof that MCP calls are not cancelled, refusal to use `~/.codex`.
+5. **Answer schema:** JSON Schema, validator, quote/page rules, fixture
+   transcripts for both adapters. Codex final-message validation lives here.
+6. **Add-on chat section:** ItemPaneManager registration, agent selector,
+   health/error states, composer, Stop. Helper still stubbed.
+7. **Wire add-on to helper:** loopback client, SSE, selected `agent` on
+   `POST /v1/turns`, cancel on section destroy and Zotero shutdown.
+8. **Card render and page jump:** reuse `LiteratureEvidenceReader`; keep
    Evidence section behaviour unchanged; unit tests next to
    `evidence-pane.test.mjs` / `evidence-reader.test.mjs`.
-8. **Reader extras:** toolbar focus button and selection-popup "Ask", only
+9. **Reader extras:** toolbar focus button and selection-popup "Ask", only
    after the item-pane path works.
-9. **Packaging and user docs:** helper on the release archive, setup_status
-   row, `docs/zotero-xpi.md`, Chinese and English getting-started notes.
-10. **Codex adapter (v2):** dedicated `CODEX_HOME`, `codex exec --json`,
-    same helper protocol.
+10. **Packaging and user docs:** helper on the release archive, setup_status
+    row, `docs/zotero-xpi.md`, Chinese and English getting-started notes.
 
-PRs 2–4 can land without shipping UI. PRs 5–7 are the first user-visible
-slice. Do not bump the add-on version or `update.json` until a packaged XPI
-actually contains the chat section.
+PRs 2–5 can land without shipping UI. PRs 6–8 are the first user-visible
+slice, and that slice must already offer both adapters. Do not bump the
+add-on version or `update.json` until a packaged XPI actually contains the
+chat section.
