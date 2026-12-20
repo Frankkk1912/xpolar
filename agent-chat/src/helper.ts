@@ -26,6 +26,7 @@ export interface StartHelperOptions {
   firstTokenTimeoutMs?: number;
   claudePath?: string;
   codexPath?: string;
+  healthCacheTtlMs?: number;
 }
 
 export async function startHelper(options: StartHelperOptions = {}): Promise<StartedHelper> {
@@ -55,6 +56,7 @@ export async function startHelper(options: StartHelperOptions = {}): Promise<Sta
     adapters,
     turnTimeoutMs: options.turnTimeoutMs ?? Number(env.AGENT_CHAT_TURN_TIMEOUT_MS ?? 180_000),
     firstTokenTimeoutMs: options.firstTokenTimeoutMs ?? Number(env.AGENT_CHAT_FIRST_TOKEN_TIMEOUT_MS ?? 60_000),
+    healthCacheTtlMs: options.healthCacheTtlMs ?? Number(env.AGENT_CHAT_HEALTH_TTL_MS ?? 15_000),
   });
   const port = await listenLoopback(server);
   writePairingFile(dataDir, { port, token, pid: process.pid, helper_version: HELPER_VERSION });

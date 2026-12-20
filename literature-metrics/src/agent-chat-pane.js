@@ -19,7 +19,7 @@ var LiteratureAgentChatPane = (function () {
   const HEADER_ICON = "icons/16/chat.svg";
   const SIDENAV_ICON = "icons/20/chat.svg";
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
-  const HEALTH_POLL_MS = 4000;
+  const HEALTH_POLL_MS = 15000;
 
   const STRINGS = {
     en: {
@@ -50,6 +50,7 @@ var LiteratureAgentChatPane = (function () {
       inFlight: "Wait for the current answer, or press Stop.",
       needAgent: "Choose a signed-in agent first.",
       needQuestion: "Type a question first.",
+      needItem: "Select a regular item, or open a PDF that belongs to one.",
       turnFailed: "The turn failed.",
       fullText: "Full text",
       abstract: "Abstract only",
@@ -104,6 +105,7 @@ var LiteratureAgentChatPane = (function () {
       inFlight: "请等待当前回答结束，或按停止。",
       needAgent: "请先选择一个已登录的助手。",
       needQuestion: "请先输入问题。",
+      needItem: "请先选择一篇文献，或打开属于某篇文献的 PDF。",
       turnFailed: "这次提问失败了。",
       fullText: "全文",
       abstract: "仅有摘要",
@@ -432,30 +434,148 @@ var LiteratureAgentChatPane = (function () {
     return { type: "group", id: Number.isInteger(groupID) ? groupID : libraryID };
   }
 
-  function readerAttachment(Zotero, item, tabType) {
-    if (tabType !== "reader" || !item) return null;
+  function isRegularItem(item) {
+    return !!(item && typeof item.isRegularItem === "function" && item.isRegularItem());
+  }
+
+  function isAttachmentItem(item) {
+    if (!item) return false;
+    if (typeof item.isAttachment === "function") return !!item.isAttachment();
+    if (typeof item.isPDFAttachment === "function" && item.isPDFAttachment()) return true;
+    return item.itemType === "attachment" || item.attachmentContentType != null;
+  }
+
+  function itemById(Zotero, id) {
+    if (!Number.isInteger(id) || !Zotero || !Zotero.Items || typeof Zotero.Items.get !== "function") return null;
+    try { return Zotero.Items.get(id) || null; }
+    catch { return null; }
+  }
+
+  function parentOf(Zotero, item) {
+    if (!item) return null;
+    if (item.parentItem && typeof item.parentItem === "object") return item.parentItem;
+    const parentID = Number.isInteger(item.parentItemID) ? item.parentItemID
+      : (Number.isInteger(item.parentID) ? item.parentID : null);
+    return parentID ? itemById(Zotero, parentID) : null;
+  }
+
+  function regularItemFor(Zotero, item) {
+    if (isRegularItem(item)) return item;
+    const parent = parentOf(Zotero, item);
+    return isRegularItem(parent) ? parent : null;
+  }
+
+  function openReaderAttachment(Zotero) {
     try {
       const win = Zotero && typeof Zotero.getMainWindow === "function" ? Zotero.getMainWindow() : null;
-      const tabID = win && win.Zotero_Tabs && win.Zotero_Tabs.selectedID;
+      const tabs = (win && win.Zotero_Tabs) || null;
+      const tabID = tabs && tabs.selectedID;
       const reader = tabID && Zotero.Reader && typeof Zotero.Reader.getByTabID === "function"
         ? Zotero.Reader.getByTabID(tabID)
         : null;
       const attachmentID = reader && (reader.itemID || (reader._item && reader._item.id));
-      const attachment = attachmentID && Zotero.Items && typeof Zotero.Items.get === "function"
-        ? Zotero.Items.get(attachmentID)
-        : null;
-      if (isPdf(attachment) && typeof attachment.key === "string") return attachment;
+      return itemById(Zotero, attachmentID);
     }
-    catch { /* omit the attachment rather than guess */ }
+    catch { return null; }
+  }
+
+  function firstPdfAttachment(Zotero, item) {
     try {
-      const ids = typeof item.getAttachments === "function" ? item.getAttachments() : [];
+      const ids = item && typeof item.getAttachments === "function" ? item.getAttachments() : [];
       for (const id of ids || []) {
-        const attachment = Zotero.Items.get(id);
+        const attachment = itemById(Zotero, id);
         if (isPdf(attachment) && typeof attachment.key === "string") return attachment;
       }
     }
     catch { /* no PDF */ }
     return null;
+  }
+
+  /**
+   * Zotero 7 ItemPaneManager hooks:
+   * - library tabs pass the selected item, which may be a child PDF attachment
+   * - reader tabs usually pass the parent regular item (`tabType === "reader"`),
+   *   and pass the attachment itself when the PDF has no parent
+   * Chat always talks about the regular item, plus the open PDF when one exists.
+   */
+  function resolveChatScope(Zotero, item, tabType) {
+    const readerTab = tabType === "reader";
+    const readerAttachment = readerTab ? openReaderAttachment(Zotero) : null;
+    const passedPdf = isPdf(item) ? item : null;
+    const regular = regularItemFor(Zotero, item)
+      || regularItemFor(Zotero, readerAttachment)
+      || regularItemFor(Zotero, passedPdf);
+    const pdf = (isPdf(readerAttachment) && readerAttachment)
+      || passedPdf
+      || ((readerTab && regular) ? firstPdfAttachment(Zotero, regular) : null);
+    return {
+      item: regular,
+      attachment: pdf && isPdf(pdf) ? pdf : null,
+      tabType: tabType || "library",
+      enabled: !!regular || readerTab || isAttachmentItem(item),
+    };
+  }
+
+  function findByClass(node, className) {
+    if (!node) return null;
+    const names = String(node.className || "").split(/\s+/);
+    if (names.includes(className)) return node;
+    for (const child of node.children || []) {
+      const found = findByClass(child, className);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function paneRoot(body) {
+    if (!body) return null;
+    if (body.children && body.children[0]) return body.children[0];
+    return body.firstChild || null;
+  }
+
+  function captureComposer(state) {
+    const box = findByClass(paneRoot(state.body), "question");
+    if (!box) return null;
+    const active = state.doc && state.doc.activeElement;
+    return {
+      value: typeof box.value === "string" ? box.value : "",
+      focused: active === box || box.focused === true,
+      start: Number.isInteger(box.selectionStart) ? box.selectionStart : null,
+      end: Number.isInteger(box.selectionEnd) ? box.selectionEnd : null,
+    };
+  }
+
+  function restoreComposer(state, snap) {
+    if (!snap) return;
+    const box = findByClass(paneRoot(state.body), "question");
+    if (!box) return;
+    if (typeof snap.value === "string") box.value = snap.value;
+    if (snap.focused && typeof box.focus === "function") box.focus();
+    if (snap.start != null && snap.end != null) {
+      try {
+        if (typeof box.setSelectionRange === "function") box.setSelectionRange(snap.start, snap.end);
+        else {
+          box.selectionStart = snap.start;
+          box.selectionEnd = snap.end;
+        }
+      }
+      catch { /* selection restore is best-effort */ }
+    }
+  }
+
+  function healthFingerprint(state) {
+    const health = (state && state.health) || {};
+    const agents = ((health.health && health.health.agents) || health.agents || []).map((agent) => [
+      agent.id,
+      !!agent.cli_found,
+      !!agent.logged_in,
+    ]);
+    return JSON.stringify({
+      state: health.state || "",
+      reason: health.reason || "",
+      selected: (state && state.selectedAgent) || "",
+      agents,
+    });
   }
 
   function handoffText(model, locale) {
@@ -486,17 +606,30 @@ var LiteratureAgentChatPane = (function () {
     function stateFor(body) {
       let state = states.get(body);
       if (!state) {
-        state = { ...emptyModel(), item: null, doc: null, body: null, timer: null, painting: false, generation: 0 };
+        state = {
+          ...emptyModel(),
+          item: null,
+          passedItem: null,
+          doc: null,
+          body: null,
+          timer: null,
+          painting: false,
+          painted: false,
+          generation: 0,
+        };
         states.set(body, state);
       }
       return state;
     }
 
-    function paint(state) {
+    function paint(state, options) {
       if (!state.body || !state.doc) return;
+      const preserveComposer = !options || options.preserveComposer !== false;
+      const snap = preserveComposer ? captureComposer(state) : null;
+      if (snap && typeof snap.value === "string") state.question = snap.value;
       try {
         replaceChildren(state.body, render(state.doc, state, localeOf(Zotero), {
-          onRefresh: () => refreshHealth(state),
+          onRefresh: () => refreshHealth(state, { refresh: true }),
           onSelectAgent: (id) => { state.selectedAgent = id; paint(state); },
           onQuestion: (value) => { state.question = value; },
           onAsk: () => ask(state),
@@ -506,33 +639,43 @@ var LiteratureAgentChatPane = (function () {
           plan: typeof deps.plan === "function" ? deps.plan : null,
           onOpen: typeof deps.openCard === "function" ? (card) => deps.openCard(card, state.item) : null,
         }));
+        restoreComposer(state, snap);
+        state.painted = true;
       }
       catch (error) {
         log(error && error.message ? error.message : error);
       }
     }
 
-    async function refreshHealth(state) {
+    async function refreshHealth(state, options) {
+      const background = !!(options && options.background);
+      const refresh = !!(options && options.refresh);
+      const before = healthFingerprint(state);
       if (!deps.client || typeof deps.client.health !== "function") {
         state.health = { state: "helper_down", reason: "missing" };
         paint(state);
         return state.health;
       }
-      try { state.health = await deps.client.health(); }
+      try { state.health = await deps.client.health(refresh ? { refresh: true } : undefined); }
       catch { state.health = { state: "unreachable", reason: "network" }; }
       const ready = (state.health.ready || []).map((agent) => agent.id);
       if (!ready.includes(state.selectedAgent)) state.selectedAgent = ready[0] || "";
+      if (background && state.painted && !state.busy && healthFingerprint(state) === before) {
+        return state.health;
+      }
       paint(state);
       return state.health;
     }
 
     function applyScope(state, item, tabType) {
-      state.item = item || null;
-      state.tabType = tabType || "library";
-      state.itemKey = item && typeof item.key === "string" ? item.key : "";
-      state.itemTitle = itemTitle(item);
-      const attachment = readerAttachment(Zotero, item, state.tabType);
-      state.attachmentKey = attachment && attachment.key ? attachment.key : "";
+      if (item !== undefined) state.passedItem = item || null;
+      const scope = resolveChatScope(Zotero, state.passedItem, tabType || state.tabType);
+      state.item = scope.item;
+      state.tabType = scope.tabType;
+      state.itemKey = scope.item && typeof scope.item.key === "string" ? scope.item.key : "";
+      state.itemTitle = itemTitle(scope.item);
+      state.attachmentKey = scope.attachment && typeof scope.attachment.key === "string" ? scope.attachment.key : "";
+      return scope;
     }
 
     async function stop(state) {
@@ -556,7 +699,7 @@ var LiteratureAgentChatPane = (function () {
       state.unverified = false;
       state.error = "";
       state.notice = "";
-      paint(state);
+      paint(state, { preserveComposer: false });
     }
 
     async function copyHandoff(state) {
@@ -592,7 +735,12 @@ var LiteratureAgentChatPane = (function () {
         paint(state);
         return;
       }
-      if (!state.itemKey) return;
+      applyScope(state, state.passedItem, state.tabType);
+      if (!state.itemKey) {
+        state.error = strings.needItem;
+        paint(state);
+        return;
+      }
       const generation = ++state.generation;
       state.busy = true;
       state.cancelled = false;
@@ -686,12 +834,11 @@ var LiteratureAgentChatPane = (function () {
           const state = stateFor(props.body);
           state.body = props.body;
           state.doc = props.doc;
-          const regular = props.item && typeof props.item.isRegularItem === "function" && props.item.isRegularItem();
-          applyScope(state, regular ? props.item : null, props.tabType);
+          applyScope(state, props.item, props.tabType);
           if (state.timer != null || !deps.schedule) return;
           state.timer = deps.schedule(() => {
             if (state.busy) return;
-            return refreshHealth(state);
+            return refreshHealth(state, { background: true });
           }, HEALTH_POLL_MS);
         },
         onDestroy(props) {
@@ -703,32 +850,31 @@ var LiteratureAgentChatPane = (function () {
           states.delete(props.body);
         },
         onItemChange(props) {
-          const enabled = !!(props.item && typeof props.item.isRegularItem === "function" && props.item.isRegularItem());
-          if (typeof props.setEnabled === "function") props.setEnabled(enabled);
+          const scope = resolveChatScope(Zotero, props.item, props.tabType);
+          if (typeof props.setEnabled === "function") props.setEnabled(scope.enabled);
           const state = stateFor(props.body);
-          const nextKey = enabled && props.item ? props.item.key : "";
+          const nextKey = scope.item && typeof scope.item.key === "string" ? scope.item.key : "";
           if (state.itemKey && nextKey !== state.itemKey) {
             teardown(state);
             resetTurn(state);
           }
-          applyScope(state, enabled ? props.item : null, props.tabType);
+          applyScope(state, props.item, props.tabType);
           state.doc = props.doc || state.doc;
           state.body = props.body;
-          return enabled;
+          return scope.enabled;
         },
         onRender(props) {
           const state = stateFor(props.body);
           state.body = props.body;
           state.doc = props.doc;
-          applyScope(state, state.item, props.tabType || state.tabType);
+          applyScope(state, props.item !== undefined ? props.item : state.passedItem, props.tabType || state.tabType);
           paint(state);
         },
         onAsyncRender(props) {
           const state = stateFor(props.body);
           state.body = props.body;
           state.doc = props.doc;
-          const regular = props.item && typeof props.item.isRegularItem === "function" && props.item.isRegularItem();
-          applyScope(state, regular ? props.item : null, props.tabType || state.tabType);
+          applyScope(state, props.item !== undefined ? props.item : state.passedItem, props.tabType || state.tabType);
           return refreshHealth(state);
         },
       });
@@ -762,6 +908,7 @@ var LiteratureAgentChatPane = (function () {
     localeOf,
     emptyModel,
     handoffText,
+    resolveChatScope,
     CSS,
     PANE_ID,
     PLUGIN_ID,
