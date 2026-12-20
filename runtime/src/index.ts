@@ -10,6 +10,7 @@ import { createMetrics } from './lib/metrics.js';
 import { makeReadiness, storeCheck, zoteroPingCheck } from './lib/health.js';
 import { installShutdownHandlers } from './lib/lifecycle.js';
 import { runSetupCli } from './lib/setup-cli.js';
+import { isReviewCli, runReviewCli } from './review-cli.js';
 import { applyTlsTrust } from './lib/tls.js';
 import { backfillMetrics } from './features/metrics-backfill.js';
 import { createMetricsBackfillConsumer } from './features/plugin-channel/metrics-backfill-jobs.js';
@@ -31,6 +32,11 @@ async function main(): Promise<void> {
   // The double-click launchers run this. It needs no Zotero connection, so it runs before one is made.
   if (flag('setup') !== undefined) {
     process.exit(await runSetupCli({ check: flag('check') !== undefined, keys: flag('keys') }));
+  }
+  // Deterministic Word/audit re-export for the Zotero Evidence sidebar. No MCP, no LLM.
+  if (isReviewCli()) {
+    await runReviewCli();
+    return;
   }
   loadStartupEnvFiles();
   const config = loadConfig(process.env);

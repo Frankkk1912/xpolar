@@ -10,6 +10,8 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
 ### Added
 
+- Evidence sidebar review drafts: the Evidence section groups each review project that contains the current item and can open the Markdown draft, the latest Word `.docx`, and the companion `.audit.md`. Refresh asks the local helper to re-export Word and the audit table from the existing draft with the runtime exporter. It does not call a model or rewrite the Markdown. Opening still works when the helper is offline; Refresh then says the helper must be running. The Zotero add-on version is 0.13.0.
+
 ### Changed
 
 ### Fixed

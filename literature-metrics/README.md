@@ -137,6 +137,17 @@ page jumps to that physical page. An approximate page, or a card with no page,
 opens the PDF without jumping. Abstract-only cards do not open a page; the
 tooltip says so.
 
+When the current item appears in one or more review projects, the same section
+groups those projects by slug. Each group can **Open draft** (the Markdown
+file), **Open Word** (the latest `.docx`, disabled until one exists; on macOS it opens in Microsoft Word when Word is installed), and
+**Open audit** (the companion `.audit.md`, disabled until that file exists).
+A missing Word file or audit table shows a not-yet-exported hint. **Refresh Word**
+asks the local agent-chat helper to re-export Word and the audit table from
+the current Markdown with the existing runtime exporter. Refresh does not
+rewrite the draft and does not call a model. If the helper is offline, Open
+still works for files already on disk, and the section says Refresh needs the
+helper running.
+
 Zotero 7 and later provide the item-pane section API. If a build does not, the
 section stays hidden and the columns keep working.
 

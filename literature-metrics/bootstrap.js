@@ -191,6 +191,8 @@ function startEvidencePane(data, scope) {
     catch (error) { reportStartupProblem("Workbench data dir:", error); }
     Services.scriptloader.loadSubScript(data.rootURI + "src/evidence-trail.js", scope);
     Services.scriptloader.loadSubScript(data.rootURI + "src/evidence-reader.js", scope);
+    Services.scriptloader.loadSubScript(data.rootURI + "src/review-artifacts.js", scope);
+    Services.scriptloader.loadSubScript(data.rootURI + "src/agent-chat-client.js", scope);
     Services.scriptloader.loadSubScript(data.rootURI + "src/evidence-pane.js", scope);
     if (!scope.LiteratureEvidenceTrail || !scope.LiteratureEvidencePane) return;
     const io = channelIO();
@@ -198,6 +200,24 @@ function startEvidencePane(data, scope) {
     const reader = scope.LiteratureEvidenceReader && typeof scope.LiteratureEvidenceReader.createDesktop === "function"
       ? scope.LiteratureEvidenceReader.createDesktop({ Zotero })
       : null;
+    const artifacts = scope.LiteratureReviewArtifacts && typeof scope.LiteratureReviewArtifacts.createDesktop === "function"
+      ? scope.LiteratureReviewArtifacts.createDesktop({
+        Zotero, Services, Components, IOUtils: io.IOUtils, PathUtils: io.PathUtils,
+      })
+      : null;
+    let client = null;
+    try {
+      if (scope.LiteratureAgentChatClient && typeof scope.LiteratureAgentChatClient.createDesktop === "function") {
+        client = scope.LiteratureAgentChatClient.createDesktop({
+          Zotero, Services, Components, IOUtils: io.IOUtils, PathUtils: io.PathUtils,
+          fetch: resolveFetch(),
+          AbortController: resolveAbortController(),
+        });
+      }
+    }
+    catch (error) {
+      reportStartupProblem("Workbench evidence helper client:", error);
+    }
     insertEvidenceFTL(Zotero.getMainWindow?.());
     EvidencePane = scope.LiteratureEvidencePane.register({
       Zotero,
@@ -205,6 +225,8 @@ function startEvidencePane(data, scope) {
       trail: scope.LiteratureEvidenceTrail.createDesktop({
         Zotero, Services, Components, IOUtils: io.IOUtils, PathUtils: io.PathUtils,
       }),
+      artifacts,
+      client,
       plan: reader ? (card) => reader.plan(card) : null,
       openCard: reader ? (card, item) => reader.open(card, item) : null,
       schedule: timer.schedule,

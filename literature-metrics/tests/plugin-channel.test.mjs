@@ -519,11 +519,14 @@ test("the channel falls back to a re-arming setTimeout loop when no window timer
   assert.deepEqual(calls, ["metrics start", "channel start", "menu start"]);
   let fires = 0;
   const handle = channelArgs().schedule(() => { fires += 1; }, 5);
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  const deadline = Date.now() + 500;
+  while (fires < 2 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
   assert.ok(fires >= 2, "the fallback timer re-arms itself");
   channelArgs().cancel(handle);
   const frozen = fires;
-  await new Promise((resolve) => setTimeout(resolve, 15));
+  await new Promise((resolve) => setTimeout(resolve, 40));
   assert.equal(fires, frozen, "cancel stops the re-arming loop");
   await scope.shutdown();
 });

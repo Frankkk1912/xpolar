@@ -240,7 +240,15 @@ var LiteratureAgentChatClient = (function () {
         error.code = "loopback";
         throw error;
       }
-      return fetchFn(url, init);
+      try {
+        return await fetchFn(url, init);
+      }
+      catch (error) {
+        const wrapped = new Error("The local chat helper is not reachable.");
+        wrapped.code = "unreachable";
+        wrapped.cause = error;
+        throw wrapped;
+      }
     }
 
     async function health(options) {
@@ -439,12 +447,80 @@ var LiteratureAgentChatClient = (function () {
       }
     }
 
+    async function helperJson(path, init) {
+      const found = await discover();
+      if (!found.ok) {
+        const error = new Error("The local chat helper is not running.");
+        error.code = "helper_down";
+        throw error;
+      }
+      const response = await request(found.pairing, path, {
+        ...init,
+        headers: { ...authHeaders(found.pairing.token), ...(init && init.headers ? init.headers : {}) },
+      });
+      if (response.status === 401) {
+        const error = new Error("unauthorized");
+        error.code = "unauthorized";
+        throw error;
+      }
+      let body = {};
+      try { body = await response.json(); }
+      catch { body = {}; }
+      if (!response.ok) {
+        const error = new Error(body.message || body.error || ("http_" + response.status));
+        error.code = body.error || ("http_" + response.status);
+        throw error;
+      }
+      return body;
+    }
+
+    async function listReviews(query) {
+      const params = [];
+      if (query && typeof query.item_key === "string" && ITEM_KEY.test(query.item_key)) {
+        params.push("item_key=" + encodeURIComponent(query.item_key));
+      }
+      if (query && typeof query.slug === "string" && query.slug) {
+        params.push("slug=" + encodeURIComponent(query.slug));
+      }
+      if (!params.length) {
+        const error = new Error("Pass item_key or slug.");
+        error.code = "invalid_query";
+        throw error;
+      }
+      if (query && (query.library_type === "user" || query.library_type === "group")) {
+        params.push("library_type=" + encodeURIComponent(query.library_type));
+      }
+      if (query && Number.isInteger(query.library_id)) {
+        params.push("library_id=" + encodeURIComponent(String(query.library_id)));
+      }
+      return helperJson("/v1/reviews?" + params.join("&"), { method: "GET" });
+    }
+
+    async function refreshReview(input) {
+      const slug = input && typeof input.slug === "string" ? input.slug : "";
+      if (!slug) {
+        const error = new Error("Review slug is required.");
+        error.code = "invalid_slug";
+        throw error;
+      }
+      const body = { slug };
+      if (input.library_type === "user" || input.library_type === "group") body.library_type = input.library_type;
+      if (Number.isInteger(input.library_id)) body.library_id = input.library_id;
+      return helperJson("/v1/reviews/refresh", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    }
+
     return Object.freeze({
       discover,
       health,
       startTurn,
       cancel,
       inFlight,
+      listReviews,
+      refreshReview,
     });
   }
 
