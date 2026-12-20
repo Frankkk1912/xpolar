@@ -62,6 +62,7 @@ var LiteratureEvidencePane = (function () {
       refreshing: "Refreshing…",
       noDraft: "No Markdown draft yet.",
       noWord: "Word has not been exported yet.",
+      noAudit: "The audit table has not been exported yet.",
       helperNeeded: "Refresh needs the local helper running. You can still open files that are already on disk.",
       refreshOk: "Word and the audit table were re-exported.",
       openFailed: "The file could not be opened.",
@@ -102,6 +103,7 @@ var LiteratureEvidencePane = (function () {
       refreshing: "正在刷新…",
       noDraft: "还没有 Markdown 草稿。",
       noWord: "还没有导出 Word。",
+      noAudit: "还没有导出审计表。",
       helperNeeded: "刷新需要本机助手正在运行。磁盘上已有的文件仍可打开。",
       refreshOk: "已重新导出 Word 和审计表。",
       openFailed: "无法打开这个文件。",
@@ -251,13 +253,12 @@ var LiteratureEvidencePane = (function () {
       });
       actions.appendChild(draftBtn);
       actions.appendChild(wordBtn);
-      if (project.audit && project.audit.exists) {
-        const auditBtn = actionButton(doc, "open-audit", strings.openAudit, false);
-        auditBtn.addEventListener("click", () => {
-          if (handlers && typeof handlers.onOpenAudit === "function") return handlers.onOpenAudit(project);
-        });
-        actions.appendChild(auditBtn);
-      }
+      const auditBtn = actionButton(doc, "open-audit", strings.openAudit, !(project.audit && project.audit.exists));
+      auditBtn.addEventListener("click", () => {
+        if (auditBtn.disabled) return;
+        if (handlers && typeof handlers.onOpenAudit === "function") return handlers.onOpenAudit(project);
+      });
+      actions.appendChild(auditBtn);
       const refreshBtn = actionButton(
         doc,
         "refresh-word",
@@ -271,7 +272,10 @@ var LiteratureEvidencePane = (function () {
       actions.appendChild(refreshBtn);
       group.appendChild(actions);
       if (!(project.draft && project.draft.exists)) group.appendChild(element(doc, "p", "review-status", strings.noDraft));
-      else if (!(project.docx && project.docx.exists)) group.appendChild(element(doc, "p", "review-status", strings.noWord));
+      else {
+        if (!(project.docx && project.docx.exists)) group.appendChild(element(doc, "p", "review-status", strings.noWord));
+        if (!(project.audit && project.audit.exists)) group.appendChild(element(doc, "p", "review-status", strings.noAudit));
+      }
       const key = (project.libraryDir || "") + ":" + (project.slug || "");
       if (handlers && handlers.refreshError && handlers.refreshError.key === key
         && !(handlers.helperOnline === false && handlers.refreshError.message === strings.helperNeeded)) {
@@ -468,7 +472,7 @@ var LiteratureEvidencePane = (function () {
           openError: state.openError,
           onOpenDraft: (project) => openArtifact(project, project.draft, stringsFor(localeOf(Zotero)).noDraft),
           onOpenWord: (project) => openArtifact(project, project.docx, stringsFor(localeOf(Zotero)).noWord),
-          onOpenAudit: (project) => openArtifact(project, project.audit, stringsFor(localeOf(Zotero)).openFailed),
+          onOpenAudit: (project) => openArtifact(project, project.audit, stringsFor(localeOf(Zotero)).noAudit),
           onRefreshWord: async (project) => {
             const key = projectKey(project);
             const strings = stringsFor(localeOf(Zotero));

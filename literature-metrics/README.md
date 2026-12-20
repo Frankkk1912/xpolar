@@ -140,7 +140,8 @@ tooltip says so.
 When the current item appears in one or more review projects, the same section
 groups those projects by slug. Each group can **Open draft** (the Markdown
 file), **Open Word** (the latest `.docx`, disabled until one exists), and
-**Open audit** when the companion `.audit.md` is present. **Refresh Word**
+**Open audit** (the companion `.audit.md`, disabled until that file exists).
+A missing Word file or audit table shows a not-yet-exported hint. **Refresh Word**
 asks the local agent-chat helper to re-export Word and the audit table from
 the current Markdown with the existing runtime exporter. Refresh does not
 rewrite the draft and does not call a model. If the helper is offline, Open

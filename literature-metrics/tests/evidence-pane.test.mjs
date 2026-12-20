@@ -290,7 +290,12 @@ test("renders review project groups for zero, one, and multiple slugs", () => {
   assert.deepEqual(text(one, ".review-slug"), ["alpha-review"]);
   assert.equal(walkAll(one, ".open-draft").length, 1);
   assert.equal(walkAll(one, ".open-word")[0].disabled, true);
-  assert.equal(text(one, ".review-status")[0], "Word has not been exported yet.");
+  assert.equal(walkAll(one, ".open-audit").length, 1);
+  assert.equal(walkAll(one, ".open-audit")[0].disabled, true);
+  assert.deepEqual(text(one, ".review-status"), [
+    "Word has not been exported yet.",
+    "The audit table has not been exported yet.",
+  ]);
 
   const many = pane.render(doc, model(), "zh", {
     projects: [
@@ -305,8 +310,11 @@ test("renders review project groups for zero, one, and multiple slugs", () => {
   });
   assert.equal(text(many, ".reviews-heading")[0], "综述草稿");
   assert.deepEqual(text(many, ".review-slug"), ["alpha-review", "beta-review"]);
-  assert.equal(walkAll(many, ".open-audit").length, 1);
+  assert.equal(walkAll(many, ".open-audit").length, 2);
+  assert.equal(walkAll(many, ".open-audit")[0].disabled, true);
+  assert.equal(walkAll(many, ".open-audit")[1].disabled, false);
   assert.equal(walkAll(many, ".open-word")[1].disabled, false);
+  assert.deepEqual(text(many, ".review-status"), ["还没有导出 Word。", "还没有导出审计表。"]);
 });
 
 test("open actions, refresh state transitions, and helper-offline fallback stay visible", async () => {
@@ -350,6 +358,9 @@ test("open actions, refresh state transitions, and helper-offline fallback stay 
   section.onInit({ body, doc, item });
   await section.onAsyncRender({ body, doc, item });
   assert.equal(text(body, ".review-slug")[0], "alpha-review");
+  assert.equal(walkAll(body, ".open-audit")[0].disabled, true);
+  await walkAll(body, ".open-audit")[0].click();
+  assert.deepEqual(opened, []);
   await walkAll(body, ".open-draft")[0].click();
   assert.deepEqual(opened, ["/data/reviews/user-0/alpha-review/draft.md"]);
 
@@ -360,6 +371,7 @@ test("open actions, refresh state transitions, and helper-offline fallback stay 
   await refreshClick;
   assert.equal(refreshCalls, 1);
   assert.equal(walkAll(body, ".open-word")[0].disabled, false);
+  assert.equal(walkAll(body, ".open-audit")[0].disabled, false);
   assert.match(flatText(body), /re-exported/);
 
   helperOnline = false;
