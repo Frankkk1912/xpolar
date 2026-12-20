@@ -20,6 +20,8 @@ var WorkbenchPluginChannel = null;
 var MetricsBackfillMenu = null;
 var FindPdfMenu = null;
 var EvidencePane = null;
+var AgentChatPane = null;
+var AgentChatClient = null;
 var evidenceChromeHandle = null;
 
 // Startup failures must never escape unlogged again: report them to both the
@@ -215,6 +217,73 @@ function startEvidencePane(data, scope) {
   }
 }
 
+function resolveFetch() {
+  try {
+    if (typeof fetch === "function") return fetch.bind(globalThis);
+  }
+  catch { /* fall through */ }
+  try {
+    const window = Zotero.getMainWindow && Zotero.getMainWindow();
+    if (window && typeof window.fetch === "function") return window.fetch.bind(window);
+  }
+  catch { /* chat stays disabled until fetch exists */ }
+  return null;
+}
+
+function resolveAbortController() {
+  try {
+    if (typeof AbortController === "function") return AbortController;
+  }
+  catch { /* fall through */ }
+  try {
+    const window = Zotero.getMainWindow && Zotero.getMainWindow();
+    if (window && typeof window.AbortController === "function") return window.AbortController;
+  }
+  catch { /* cancel still closes the SSE socket */ }
+  return null;
+}
+
+function startAgentChat(data, scope) {
+  // Isolated like Evidence: a missing helper or a failed registration must not
+  // take down columns, Evidence, or the jobs channel.
+  try {
+    try { Services.scriptloader.loadSubScript(data.rootURI + "src/data-dir.js", scope); }
+    catch (error) { reportStartupProblem("Workbench data dir:", error); }
+    Services.scriptloader.loadSubScript(data.rootURI + "src/evidence-reader.js", scope);
+    Services.scriptloader.loadSubScript(data.rootURI + "src/agent-chat-client.js", scope);
+    Services.scriptloader.loadSubScript(data.rootURI + "src/agent-chat-pane.js", scope);
+    if (!scope.LiteratureAgentChatClient || !scope.LiteratureAgentChatPane) return;
+    const io = channelIO();
+    const timer = resolveChannelTimer();
+    const reader = scope.LiteratureEvidenceReader && typeof scope.LiteratureEvidenceReader.createDesktop === "function"
+      ? scope.LiteratureEvidenceReader.createDesktop({ Zotero })
+      : null;
+    insertEvidenceFTL(Zotero.getMainWindow?.());
+    AgentChatClient = scope.LiteratureAgentChatClient.createDesktop({
+      Zotero,
+      Services,
+      Components,
+      IOUtils: io.IOUtils,
+      PathUtils: io.PathUtils,
+      fetch: resolveFetch(),
+      AbortController: resolveAbortController(),
+    });
+    AgentChatPane = scope.LiteratureAgentChatPane.register({
+      Zotero,
+      rootURI: data.rootURI,
+      client: AgentChatClient,
+      plan: reader ? (card) => reader.plan(card) : null,
+      openCard: reader ? (card, item) => reader.open(card, item) : null,
+      schedule: timer.schedule,
+      cancel: timer.cancel,
+      log: (message) => reportStartupProblem("Workbench agent chat:", { message: String(message) }),
+    });
+  }
+  catch (error) {
+    reportStartupProblem("Workbench agent chat:", error);
+  }
+}
+
 function startFindPdfMenu(data, scope) {
   // Both the desktop channel and the menu share the executor. Each optional
   // surface can fail independently of the metrics columns.
@@ -263,6 +332,7 @@ async function startup(data) {
     await LiteratureMetricsRuntime.start({ id: data.id, version: data.version, rootURI: data.rootURI });
     registerEvidenceLocales(data.rootURI);
     startEvidencePane(data, scope);
+    startAgentChat(data, scope);
     startFindPdfMenu(data, scope);
     // The channel is returned only when its start() fully succeeded, so the menu
     // never registers against a half-started channel whose submit would fail.
@@ -306,6 +376,16 @@ async function startup(data) {
 }
 
 async function shutdown() {
+  if (AgentChatPane) {
+    try { AgentChatPane.unregister(); }
+    catch (error) { reportStartupProblem("Workbench agent chat:", error); }
+    AgentChatPane = null;
+  }
+  if (AgentChatClient) {
+    try { AgentChatClient.cancel(); }
+    catch (error) { reportStartupProblem("Workbench agent chat:", error); }
+    AgentChatClient = null;
+  }
   if (EvidencePane) {
     try { EvidencePane.unregister(); }
     catch (error) { reportStartupProblem("Workbench evidence:", error); }

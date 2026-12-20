@@ -11,6 +11,7 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 ### Added
 
 - Local agent-chat helper (Slice 1): a loopback Node server that detects signed-in Claude Code and Codex CLIs, runs one read-only turn at a time against `ai4s-literature-zotero`, and returns ephemeral evidence-card answers. Codex uses a dedicated `CODEX_HOME` under the existing `literature-zotero-mcp` data directory. The Zotero item-pane chat UI is not in this change.
+- Zotero item-pane agent chat (Slice 2): a dedicated Ask section in the library and PDF Reader item panes talks to the local helper on `127.0.0.1` with the pairing token, streams one turn at a time, and shows ephemeral evidence cards that can jump to a PDF page. Chat never writes `evidence.jsonl` or mutates Zotero items, and it never asks for an API key.
 
 ### Changed
 
