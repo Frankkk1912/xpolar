@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cursorEventsFromJson, firstDisallowedAgentTool, grokEventsFromJson } from '../src/adapters/agent-parse.js';
 import { firstDisallowedGeminiTool, geminiEventsFromJson } from '../src/adapters/gemini-parse.js';
-import { buildCursorTurnArgs, buildGrokTurnArgs, flavorFromHelp } from '../src/adapters/agent.js';
+import { buildCursorTurnArgs, buildGrokTurnArgs, flavorFromHelp, parseWhoami } from '../src/adapters/agent.js';
 import { buildGeminiTurnArgs } from '../src/adapters/gemini.js';
 import { splitJsonl, parseJsonLine } from '../src/adapters/jsonl.js';
 
@@ -10,6 +10,36 @@ describe('agent and gemini stream parsing', () => {
     expect(grokEventsFromJson({ type: 'text', data: 'Hello' })).toEqual([{ type: 'token', text: 'Hello' }]);
     expect(grokEventsFromJson({ type: 'tool_call', toolName: 'zotero_get_item', server: 'ai4s-literature-zotero' })).toEqual([
       { type: 'tool', name: 'zotero_get_item', server: 'ai4s-literature-zotero' },
+    ]);
+    expect(grokEventsFromJson({ type: 'tool_call', toolName: 'search_tool', rawInput: { query: 'zotero' } })).toEqual([]);
+    expect(
+      grokEventsFromJson({
+        type: 'tool_call',
+        toolName: 'use_tool',
+        rawInput: { tool_name: 'ai4s-literature-zotero__zotero_get_fulltext', tool_input: { item_key: 'ABCD1234' } },
+      }),
+    ).toEqual([{ type: 'tool', name: 'zotero_get_fulltext', server: 'ai4s-literature-zotero' }]);
+    expect(firstDisallowedAgentTool(grokEventsFromJson({ type: 'tool_call', toolName: 'search_tool' }))).toBeNull();
+    expect(
+      firstDisallowedAgentTool(
+        grokEventsFromJson({
+          type: 'tool_call',
+          toolName: 'use_tool',
+          rawInput: { tool_name: 'ai4s-literature-zotero__zotero_get_item' },
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      firstDisallowedAgentTool(
+        grokEventsFromJson({
+          type: 'tool_call',
+          toolName: 'use_tool',
+          rawInput: { tool_name: 'ai4s-literature-zotero__review_evidence_add' },
+        }),
+      ),
+    ).toMatch(/allowlist/);
+    expect(grokEventsFromJson({ type: 'tool_call', toolName: 'use_tool', rawInput: { file: '/tmp/mcp-call.json' } })).toEqual([
+      { type: 'tool', name: 'use_tool' },
     ]);
     const answer = { schema_version: '1.0', answer_markdown: 'ok', cards: [] };
     expect(grokEventsFromJson({ type: 'end', text: JSON.stringify(answer), structuredOutput: answer })).toEqual([
@@ -39,11 +69,45 @@ describe('agent and gemini stream parsing', () => {
     ).toEqual([]);
     expect(
       cursorEventsFromJson({
+        type: 'assistant',
+        message: { content: [{ type: 'text', text: 'Hi' }] },
+      }),
+    ).toEqual([]);
+    expect(
+      cursorEventsFromJson({
         type: 'tool_call',
         subtype: 'started',
         tool_call: { function: { name: 'mcp__ai4s-literature-zotero__zotero_get_fulltext' } },
       }),
     ).toEqual([{ type: 'tool', name: 'mcp__ai4s-literature-zotero__zotero_get_fulltext', server: undefined }]);
+    expect(
+      cursorEventsFromJson({
+        type: 'tool_call',
+        subtype: 'started',
+        tool_call: {
+          mcpToolCall: {
+            args: {
+              toolName: 'zotero_get_fulltext',
+              providerIdentifier: 'ai4s-literature-zotero',
+              args: { item_key: 'ABCD1234' },
+            },
+          },
+        },
+      }),
+    ).toEqual([{ type: 'tool', name: 'zotero_get_fulltext', server: 'ai4s-literature-zotero' }]);
+    expect(
+      firstDisallowedAgentTool(
+        cursorEventsFromJson({
+          type: 'tool_call',
+          subtype: 'started',
+          tool_call: {
+            mcpToolCall: {
+              args: { toolName: 'zotero_get_item', providerIdentifier: 'ai4s-literature-zotero' },
+            },
+          },
+        }),
+      ),
+    ).toBeNull();
     expect(cursorEventsFromJson({ type: 'result', is_error: false, result: '{"ok":true}' })).toEqual([
       { type: 'final', text: '{"ok":true}', structured: undefined },
     ]);
@@ -85,6 +149,9 @@ describe('agent and gemini stream parsing', () => {
     expect(gemini).toContain('stream-json');
     expect(gemini).toContain('ai4s-literature-zotero');
     expect(gemini).toContain('--approval-mode');
+    expect(parseWhoami('{"isAuthenticated":true}')).toEqual({ logged_in: true, method: 'login' });
+    expect(parseWhoami('Not authenticated')).toEqual({ logged_in: false, method: 'none' });
+    expect(parseWhoami('Logged in as user')).toEqual({ logged_in: true, method: 'login' });
   });
 
   it('splits JSONL across chunk boundaries and ignores non-JSON lines', () => {

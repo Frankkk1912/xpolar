@@ -1,8 +1,8 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { assertDedicatedCursorConfigDir, prepareDedicatedCursorConfig } from '../src/cursor-home.js';
-import { assertDedicatedGeminiHome, prepareDedicatedGeminiHome } from '../src/gemini-home.js';
+import { assertDedicatedGeminiHome, geminiHasLoginMaterial, prepareDedicatedGeminiHome } from '../src/gemini-home.js';
 import { assertDedicatedGrokHome, prepareDedicatedGrokHome } from '../src/grok-home.js';
 import { dedicatedCursorConfigDir, dedicatedGeminiHome, dedicatedGrokHome } from '../src/paths.js';
 import { repoRoot, tempDir } from './helpers.js';
@@ -29,6 +29,14 @@ describe('dedicated agent and gemini homes', () => {
     expect(config).not.toContain('ai4s-literature-fulltext');
     expect(readFileSync(join(prepared, 'auth.json'), 'utf8')).toContain('user-secret');
     expect(readFileSync(join(defaultHome, 'config.toml'), 'utf8')).toBe('model = "keep-me"\n');
+    rmSync(join(defaultHome, 'auth.json'));
+    prepareDedicatedGrokHome({
+      dataDir,
+      nodePath: process.execPath,
+      pluginRoot: repoRoot,
+      home,
+    });
+    expect(existsSync(join(prepared, 'auth.json'))).toBe(false);
     expect(() => assertDedicatedGrokHome(defaultHome, home)).toThrow(/default/);
   });
 
@@ -76,6 +84,16 @@ describe('dedicated agent and gemini homes', () => {
     expect(settings.mcpServers['ai4s-literature-zotero']?.includeTools).not.toContain('review_evidence_add');
     expect(readFileSync(join(prepared, '.gemini', 'oauth_creds.json'), 'utf8')).toContain('keep-login');
     expect(readFileSync(join(userGemini, 'settings.json'), 'utf8')).toContain('other');
+    expect(geminiHasLoginMaterial(prepared, {})).toBe(true);
+    rmSync(join(userGemini, 'oauth_creds.json'));
+    prepareDedicatedGeminiHome({
+      dataDir,
+      nodePath: process.execPath,
+      pluginRoot: repoRoot,
+      home,
+    });
+    expect(existsSync(join(prepared, '.gemini', 'oauth_creds.json'))).toBe(false);
+    expect(geminiHasLoginMaterial(prepared, {})).toBe(false);
     expect(() => assertDedicatedGeminiHome(home, home)).toThrow(/user home|GEMINI_CLI_HOME|default/);
   });
 });

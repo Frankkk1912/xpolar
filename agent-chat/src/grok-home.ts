@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, lstatSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { READ_ONLY_MCP_TOOLS } from './allowlist.js';
@@ -65,6 +65,8 @@ export function prepareDedicatedGrokHome(options: {
   if (existsSync(sourceAuth) && lstatSync(sourceAuth).isFile()) {
     copyFileSync(sourceAuth, destAuth);
     chmodPrivateFile(destAuth);
+  } else if (existsSync(destAuth)) {
+    unlinkSync(destAuth);
   }
 
   const configPath = join(grokHome, 'config.toml');

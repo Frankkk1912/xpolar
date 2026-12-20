@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { READ_ONLY_MCP_TOOLS } from './allowlist.js';
@@ -97,6 +97,8 @@ export function prepareDedicatedGeminiHome(options: {
     if (existsSync(source) && lstatSync(source).isFile()) {
       copyFileSync(source, dest);
       chmodPrivateFile(dest);
+    } else if (existsSync(dest)) {
+      unlinkSync(dest);
     }
   }
 

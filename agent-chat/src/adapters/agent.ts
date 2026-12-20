@@ -79,13 +79,14 @@ export function buildCursorTurnArgs(options: { prompt: string; sessionDir: strin
   ];
 }
 
-function parseWhoami(stdout: string): AuthStatus {
+export function parseWhoami(stdout: string): AuthStatus {
   try {
     const parsed = JSON.parse(stdout) as { isAuthenticated?: boolean; authenticated?: boolean; loggedIn?: boolean };
     const loggedIn = parsed.isAuthenticated === true || parsed.authenticated === true || parsed.loggedIn === true;
     return { logged_in: loggedIn, method: loggedIn ? 'login' : 'none' };
   } catch {
-    const loggedIn = /logged in|authenticated|signed in/i.test(stdout) && !/not logged|signed out|unauthenticated/i.test(stdout);
+    const signedOut = /not\s+(?:logged|authenticated|signed)|signed out|logged out|unauthenticated/i.test(stdout);
+    const loggedIn = !signedOut && /logged in|authenticated|signed in/i.test(stdout);
     return { logged_in: loggedIn, method: loggedIn ? 'login' : 'none' };
   }
 }
