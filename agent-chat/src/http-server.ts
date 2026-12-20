@@ -54,6 +54,14 @@ function hostAllowed(req: IncomingMessage): boolean {
   return host === '127.0.0.1' || host === 'localhost';
 }
 
+/** Zotero's privileged add-on requests send a chrome:// Origin. Web pages stay blocked. */
+export function originAllowed(origin: string | undefined): boolean {
+  if (!origin) return true;
+  const value = origin.trim().toLowerCase();
+  if (!value || value === 'null') return true;
+  return value.startsWith('chrome://') || value.startsWith('resource://') || value.startsWith('moz-extension://');
+}
+
 async function readBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -90,8 +98,13 @@ export function createHelperServer(options: HelperServerOptions): Server {
         sendJson(res, 403, { error: 'loopback_only' });
         return;
       }
-      if (req.headers.origin) {
+      if (!originAllowed(typeof req.headers.origin === 'string' ? req.headers.origin : undefined)) {
         sendJson(res, 403, { error: 'origin_rejected' });
+        return;
+      }
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, { 'cache-control': 'no-store' });
+        res.end();
         return;
       }
       if (!authorized(req, options.token)) {

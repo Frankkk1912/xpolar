@@ -5,3 +5,9 @@ literature-metrics-evidence-header =
 
 literature-metrics-evidence-sidenav =
     .tooltiptext = Evidence trail
+
+literature-metrics-agent-chat-header =
+    .label = Ask
+
+literature-metrics-agent-chat-sidenav =
+    .tooltiptext = Ask about this item

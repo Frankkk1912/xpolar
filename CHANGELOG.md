@@ -11,11 +11,12 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 ### Added
 
 - Local agent-chat helper (Slice 1): a loopback Node server that detects signed-in Claude Code and Codex CLIs, runs one read-only turn at a time against `ai4s-literature-zotero`, and returns ephemeral evidence-card answers. Codex uses a dedicated `CODEX_HOME` under the existing `literature-zotero-mcp` data directory. The Zotero item-pane chat UI is not in this change.
+- Zotero item-pane agent chat (Slice 2): a dedicated Ask section in the library and PDF Reader item panes talks to the local helper on `127.0.0.1` with the pairing token, streams one turn at a time, and shows ephemeral evidence cards that can jump to a PDF page. Chat never writes `evidence.jsonl` or mutates Zotero items, and it never asks for an API key. The Zotero add-on version is 0.12.0.
 
 ### Changed
 
 - Renamed to XPOLAR (eXplainable Platform Of Literature Analysis & Review). The repository is now `Frankkk1912/xpolar`; GitHub redirects the old `ai4s-literature-workbench` URLs, including release downloads and the Zotero add-on update feed. The plugin and marketplace are named `xpolar` (install with `xpolar@xpolar`), the release archive is `xpolar-<version>.zip`, the setup skill is `xpolar-setup`, and the launchers are `Setup XPOLAR.bat` / `Setup XPOLAR.command`. To move an existing install, remove the old `ai4s-literature-workbench` plugin and marketplace and install `xpolar`.
-- Unchanged on purpose, so existing setups and libraries keep working: the private config, cache and data folders (still named `ai4s-literature-workbench`), the MCP server names `ai4s-literature-zotero` and `ai4s-literature-fulltext`, `AI4S_*` environment variables, Zotero tags and note markers (`AI4S-Evidence-Card` and the rest), and the Zotero add-on id. The Zotero add-on folder (`literature-metrics/`) still names the old repository in its manifest and update feed until its next release, because its update feed carries the hash of the published 0.11.0 XPI; those URLs redirect.
+- Unchanged on purpose, so existing setups and libraries keep working: the private config, cache and data folders (still named `ai4s-literature-workbench`), the MCP server names `ai4s-literature-zotero` and `ai4s-literature-fulltext`, `AI4S_*` environment variables, Zotero tags and note markers (`AI4S-Evidence-Card` and the rest), and the Zotero add-on id. The Zotero add-on folder (`literature-metrics/`) still names the old repository in its manifest and update feed, because those URLs redirect. The published 0.11.0 update entry and hash stay in `update.json`; 0.12.0 is added beside it.
 
 ### Fixed
 

@@ -4,3 +4,9 @@ literature-metrics-evidence-header =
 
 literature-metrics-evidence-sidenav =
     .tooltiptext = 证据链
+
+literature-metrics-agent-chat-header =
+    .label = 提问
+
+literature-metrics-agent-chat-sidenav =
+    .tooltiptext = 询问这篇文献

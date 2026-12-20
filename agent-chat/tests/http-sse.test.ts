@@ -56,6 +56,19 @@ describe('loopback helper HTTP/SSE', () => {
     expect(JSON.stringify(body)).not.toContain(helper.token);
   });
 
+  it('allows a Zotero chrome Origin and still rejects a web Origin', async () => {
+    const helper = await boot({ FAKE_AUTH: 'in' });
+    const allowed = await fetch(`http://127.0.0.1:${helper.port}/v1/health`, {
+      headers: { ...authHeaders(helper.token), origin: 'chrome://zotero' },
+    });
+    expect(allowed.status).toBe(200);
+    const blocked = await fetch(`http://127.0.0.1:${helper.port}/v1/health`, {
+      headers: { ...authHeaders(helper.token), origin: 'https://example.invalid' },
+    });
+    expect(blocked.status).toBe(403);
+    expect(await blocked.json()).toEqual({ error: 'origin_rejected' });
+  });
+
   it('streams a Claude turn and a Codex turn as structured answers', async () => {
     const helper = await boot({ FAKE_AUTH: 'in', FAKE_MODE: 'ok' });
     for (const agent of ['claude', 'codex'] as const) {
@@ -83,19 +96,19 @@ describe('loopback helper HTTP/SSE', () => {
       headers: authHeaders(helper.token),
       body: JSON.stringify(turnBody('claude')),
     });
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    const started = await first;
+    expect(started.status).toBe(200);
+    const reader = started.body?.getReader();
+    const chunk = await reader?.read();
+    const text = new TextDecoder().decode(chunk?.value);
+    const turnId = /"turn_id":"([^"]+)"/.exec(text)?.[1];
+    expect(turnId).toBeTruthy();
     const busy = await fetch(`http://127.0.0.1:${helper.port}/v1/turns`, {
       method: 'POST',
       headers: authHeaders(helper.token),
       body: JSON.stringify(turnBody('codex')),
     });
     expect(busy.status).toBe(409);
-    const started = await first;
-    const reader = started.body?.getReader();
-    const chunk = await reader?.read();
-    const text = new TextDecoder().decode(chunk?.value);
-    const turnId = /"turn_id":"([^"]+)"/.exec(text)?.[1];
-    expect(turnId).toBeTruthy();
     const cancelled = await fetch(`http://127.0.0.1:${helper.port}/v1/turns/${turnId}`, {
       method: 'DELETE',
       headers: authHeaders(helper.token),
