@@ -12,6 +12,12 @@ All notable changes to Zoteus are documented here. The format is based on
 
 ### Fixed
 
+## [0.13.0] - 2026-12-20
+
+### Changed
+
+- Version aligned with the XPOLAR 0.13.0 release (Evidence sidebar Open draft / Open Word / Open audit / Refresh Word, macOS Open Word preferring Microsoft Word, Open audit disabled until exported, and authenticated helper review listing and refresh). See the root CHANGELOG.
+
 ## [0.12.0] - 2026-12-20
 
 ### Changed

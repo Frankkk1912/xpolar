@@ -10,11 +10,25 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
 ### Added
 
-- Evidence sidebar review drafts: the Evidence section groups each review project that contains the current item and can open the Markdown draft, the latest Word `.docx`, and the companion `.audit.md`. Refresh asks the local helper to re-export Word and the audit table from the existing draft with the runtime exporter. It does not call a model or rewrite the Markdown. Opening still works when the helper is offline; Refresh then says the helper must be running. The Zotero add-on version is 0.13.0.
-
 ### Changed
 
 ### Fixed
+
+## [0.13.0] - 2026-12-20
+
+Minor release since v0.12.0. The Zotero add-on (literature-metrics) is 0.13.0 and the Evidence section can open and refresh review drafts: each review project that contains the current item is grouped by slug and offers Open draft, Open Word, Open audit, and Refresh Word. On macOS, Open Word prefers Microsoft Word when Word is installed. Open Word stays disabled until a `.docx` exists, and Open audit stays disabled until the companion `.audit.md` exists. The add-on update feed offers 0.13.0 beside the published 0.12.0 and 0.11.0 entries.
+
+### Added
+
+- Evidence sidebar review drafts (#103): the Evidence section groups each review project that contains the current item by slug. Each group can **Open draft** (the Markdown file), **Open Word** (the latest `.docx`, disabled until one exists), and **Open audit** (the companion `.audit.md`, disabled until that file exists). **Refresh Word** asks the local agent-chat helper to re-export Word and the audit table from the current Markdown with the existing runtime exporter. Refresh does not rewrite the draft and does not call a model. Opening still works when the helper is offline; Refresh then says the helper must be running. The helper adds authenticated loopback routes `GET /v1/reviews` and `POST /v1/reviews/refresh`. On macOS, Open Word opens the `.docx` in Microsoft Word when Word is installed. The Zotero add-on version is 0.13.0.
+
+### Changed
+
+- The add-on update feed offers 0.13.0 at `releases/download/v0.13.0/literature-metrics-0.13.0.xpi` with the hash of the XPI the v0.13.0 release publishes. The published 0.12.0 and 0.11.0 entries and hashes stay in `update.json`.
+
+### Fixed
+
+- Evidence sidebar (#103): a missing audit table keeps **Open audit** disabled instead of offering a file that is not there. A dropped helper request no longer shows a raw `NetworkError`; Refresh says the helper must be running. From a repository checkout, Refresh can re-export `reviews/user-0/<slug>` projects.
 
 ## [0.12.0] - 2026-12-20
 
