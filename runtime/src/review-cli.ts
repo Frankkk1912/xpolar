@@ -97,3 +97,12 @@ export async function runReviewCli(argv = process.argv): Promise<void> {
     fail(error);
   }
 }
+
+function isDirectEntry(): boolean {
+  return /(?:^|[\\/])review-cli\.(?:ts|js|mjs)$/.test(process.argv[1] ?? '');
+}
+
+// `tsx src/review-cli.ts` must run the same CLI as `node bundle/index.mjs`.
+if (isDirectEntry() && isReviewCli()) {
+  void runReviewCli();
+}

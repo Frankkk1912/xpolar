@@ -273,7 +273,8 @@ var LiteratureEvidencePane = (function () {
       if (!(project.draft && project.draft.exists)) group.appendChild(element(doc, "p", "review-status", strings.noDraft));
       else if (!(project.docx && project.docx.exists)) group.appendChild(element(doc, "p", "review-status", strings.noWord));
       const key = (project.libraryDir || "") + ":" + (project.slug || "");
-      if (handlers && handlers.refreshError && handlers.refreshError.key === key) {
+      if (handlers && handlers.refreshError && handlers.refreshError.key === key
+        && !(handlers.helperOnline === false && handlers.refreshError.message === strings.helperNeeded)) {
         group.appendChild(element(doc, "p", "review-error", handlers.refreshError.message));
       }
       if (handlers && handlers.refreshOk && handlers.refreshOk.key === key) {
@@ -490,12 +491,19 @@ var LiteratureEvidencePane = (function () {
             }
             catch (error) {
               const code = error && error.code;
-              state.refreshError = {
-                key,
-                message: code === "helper_down" || code === "unreachable"
-                  ? strings.helperNeeded
-                  : (error && error.message ? error.message : strings.helperNeeded),
-              };
+              const raw = error && error.message ? String(error.message) : "";
+              const offline = code === "helper_down" || code === "unreachable"
+                || /NetworkError|fetch failed|Failed to fetch|ECONNREFUSED/i.test(raw);
+              if (offline) {
+                state.helperOnline = false;
+                state.refreshError = null;
+              }
+              else {
+                state.refreshError = {
+                  key,
+                  message: raw || strings.helperNeeded,
+                };
+              }
             }
             finally {
               state.refreshingKey = null;

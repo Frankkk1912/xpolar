@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startHelper, type StartedHelper } from '../src/helper.js';
-import { assertSafeSlug, listReviewArtifacts, ReviewRequestError } from '../src/reviews.js';
+import { assertSafeSlug, listReviewArtifacts, refreshReviewViaRuntime, ReviewRequestError } from '../src/reviews.js';
 import { authHeaders, fakeClaude, fakeCodex, repoRoot, tempDir } from './helpers.js';
 
 const helpers: StartedHelper[] = [];
@@ -174,5 +174,33 @@ describe('review artifact helper endpoints', () => {
     expect(right.status).toBe(200);
     expect(refreshCalls).toBe(3);
     expect(readFileSync(join(directory, 'draft.md'), 'utf8')).toBe(draftBefore);
+  });
+
+  it('runs the runtime CLI for a user-0 library instead of exiting with an empty tsx response', async () => {
+    const dataDir = tempDir('xpolar-reviews-user0-');
+    writeProject(dataDir, 'user-0', 'alpha-review', 'ABCD1234', { draft: '# User zero\n' });
+    await expect(refreshReviewViaRuntime({
+      dataDir,
+      pluginRoot: repoRoot,
+      slug: 'alpha-review',
+      libraryType: 'user',
+      libraryId: 0,
+    })).rejects.toMatchObject({
+      code: 'refresh_failed',
+    });
+    try {
+      await refreshReviewViaRuntime({
+        dataDir,
+        pluginRoot: repoRoot,
+        slug: 'alpha-review',
+        libraryType: 'user',
+        libraryId: 0,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      expect(message).not.toMatch(/Invalid user ID/i);
+      expect(message).not.toMatch(/Word refresh failed/);
+      expect(message.length).toBeGreaterThan(0);
+    }
   });
 });

@@ -219806,6 +219806,12 @@ async function runReviewCli(argv = process.argv) {
     fail(error2);
   }
 }
+function isDirectEntry() {
+  return /(?:^|[\\/])review-cli\.(?:ts|js|mjs)$/.test(process.argv[1] ?? "");
+}
+if (isDirectEntry() && isReviewCli()) {
+  void runReviewCli();
+}
 
 // src/features/plugin-channel/metrics-backfill-jobs.ts
 import { createHash as createHash24, randomUUID as randomUUID12 } from "node:crypto";

@@ -450,6 +450,19 @@ test("lists review artifacts and refreshes Word through authenticated helper end
     fetch,
   });
   await assert.rejects(() => offline.refreshReview({ slug: "alpha-review" }), (error) => error.code === "helper_down");
+
+  const dropped = LiteratureAgentChatClient.create({
+    readPairing: async () => JSON.stringify({ port: 9, token: "secret-token" }),
+    fetch: async () => {
+      throw new TypeError("NetworkError when attempting to fetch resource.");
+    },
+  });
+  await assert.rejects(() => dropped.refreshReview({ slug: "alpha-review" }), (error) => {
+    assert.equal(error.code, "unreachable");
+    assert.equal(String(error.message).includes("NetworkError"), false);
+    return true;
+  });
+  await assert.rejects(() => dropped.listReviews({ item_key: "ABCD1234" }), (error) => error.code === "unreachable");
 });
 
 test("the add-on client can health-check and stream a turn against the real helper", async (t) => {

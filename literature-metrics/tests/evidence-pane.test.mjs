@@ -371,6 +371,50 @@ test("open actions, refresh state transitions, and helper-offline fallback stay 
   registration.unregister();
 });
 
+test("a dropped helper fetch shows one offline notice and never leaks NetworkError", async () => {
+  const pane = loadPane();
+  let section;
+  let helperOnline = true;
+  const registration = pane.register({
+    Zotero: {
+      locale: "en-US",
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    rootURI: "jar:fake.xpi!/",
+    trail: { loadItem: async () => model(), fingerprint: async () => "cards" },
+    artifacts: {
+      listForItem: async () => [project({
+        docx: { exists: true, path: "/data/reviews/user-0/alpha-review/exports/draft.vancouver.docx" },
+      })],
+      fingerprint: async () => "artifacts",
+      open: async () => ({ ok: true }),
+    },
+    client: {
+      health: async () => ({ state: helperOnline ? "ready" : "unreachable" }),
+      refreshReview: async () => {
+        helperOnline = false;
+        throw new TypeError("NetworkError when attempting to fetch resource.");
+      },
+    },
+    schedule() { return 1; },
+    cancel() {},
+    log() {},
+  });
+  const doc = createDocument();
+  const body = createElement("section");
+  const item = { key: "ABCD1234", isRegularItem: () => true };
+  section.onInit({ body, doc, item });
+  await section.onAsyncRender({ body, doc, item });
+  await walkAll(body, ".refresh-word")[0].click();
+  const rendered = flatText(body);
+  assert.match(rendered, /Refresh needs the local helper running/);
+  assert.equal(rendered.includes("NetworkError"), false);
+  assert.equal(walkAll(body, ".helper-needed").length, 1);
+  assert.equal(walkAll(body, ".review-error").length, 0);
+  assert.equal(walkAll(body, ".refresh-word")[0].disabled, true);
+  registration.unregister();
+});
+
 test("a XUL document with no head still shows Refresh and the empty state as HTML", async () => {
   const pane = loadPane();
   const xhtml = "http://www.w3.org/1999/xhtml";

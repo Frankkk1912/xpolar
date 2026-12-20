@@ -240,7 +240,15 @@ var LiteratureAgentChatClient = (function () {
         error.code = "loopback";
         throw error;
       }
-      return fetchFn(url, init);
+      try {
+        return await fetchFn(url, init);
+      }
+      catch (error) {
+        const wrapped = new Error("The local chat helper is not reachable.");
+        wrapped.code = "unreachable";
+        wrapped.cause = error;
+        throw wrapped;
+      }
     }
 
     async function health(options) {

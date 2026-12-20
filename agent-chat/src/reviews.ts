@@ -299,7 +299,7 @@ export type RefreshReviewFn = (input: {
 
 function runtimeCli(pluginRoot: string): { command: string; args: string[]; cwd: string } | null {
   const tsx = join(pluginRoot, 'runtime', 'node_modules', 'tsx', 'dist', 'cli.mjs');
-  const source = join(pluginRoot, 'runtime', 'src', 'review-cli.ts');
+  const source = join(pluginRoot, 'runtime', 'src', 'index.ts');
   if (existsSync(tsx) && existsSync(source)) {
     return { command: process.execPath, args: [tsx, source], cwd: join(pluginRoot, 'runtime') };
   }
