@@ -7,7 +7,7 @@ describe('session MCP config', () => {
   it('launches only ai4s-literature-zotero from runtime/bundle/index.mjs', () => {
     const config = buildMcpConfig({ nodePath: process.execPath, pluginRoot: repoRoot });
     assertNoFulltextServer(config);
-    expect(config.mcpServers['ai4s-literature-zotero']?.args[0]).toContain('runtime/bundle/index.mjs');
+    expect(config.mcpServers['ai4s-literature-zotero']?.args[0]?.replaceAll('\\', '/')).toContain('runtime/bundle/index.mjs');
     expect(config.mcpServers['ai4s-literature-zotero']?.env.ZOTEUS_READ_ONLY).toBe('true');
     expect(config.mcpServers['ai4s-literature-fulltext']).toBeUndefined();
   });

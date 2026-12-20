@@ -1,6 +1,6 @@
 import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { posix, win32 } from 'node:path';
 
 export type AgentId = 'claude' | 'codex';
 
@@ -9,6 +9,14 @@ export interface DetectedCli {
   found: boolean;
   path: string | null;
   version: string | null;
+}
+
+function pathApi(platform: string) {
+  return platform === 'win32' ? win32 : posix;
+}
+
+function pathDelimiter(platform: string): string {
+  return platform === 'win32' ? ';' : ':';
 }
 
 function binaryNames(id: AgentId, platform: string): string[] {
@@ -33,24 +41,25 @@ export function wellKnownBinDirs(
   platform: NodeJS.Platform | string = process.platform,
   home = homedir(),
 ): string[] {
+  const joinPath = pathApi(platform).join;
   if (platform === 'win32') {
-    const appData = env.APPDATA?.trim() || join(home, 'AppData', 'Roaming');
-    const local = env.LOCALAPPDATA?.trim() || join(home, 'AppData', 'Local');
+    const appData = env.APPDATA?.trim() || joinPath(home, 'AppData', 'Roaming');
+    const local = env.LOCALAPPDATA?.trim() || joinPath(home, 'AppData', 'Local');
     return [
-      join(appData, 'npm'),
-      join(local, 'Programs', 'claude'),
-      join(local, 'Programs', 'codex'),
-      join(local, 'AnthropicClaude'),
-      join(home, '.local', 'bin'),
+      joinPath(appData, 'npm'),
+      joinPath(local, 'Programs', 'claude'),
+      joinPath(local, 'Programs', 'codex'),
+      joinPath(local, 'AnthropicClaude'),
+      joinPath(home, '.local', 'bin'),
     ];
   }
   return [
-    join(home, '.local', 'bin'),
+    joinPath(home, '.local', 'bin'),
     '/usr/local/bin',
     '/opt/homebrew/bin',
-    join(home, '.npm-global', 'bin'),
-    join(home, 'n', 'bin'),
-    join(home, '.claude', 'local'),
+    joinPath(home, '.npm-global', 'bin'),
+    joinPath(home, 'n', 'bin'),
+    joinPath(home, '.claude', 'local'),
   ];
 }
 
@@ -59,7 +68,8 @@ export function rebuildPath(
   platform: NodeJS.Platform | string = process.platform,
   home = homedir(),
 ): string {
-  const current = (env.PATH ?? env.Path ?? '').split(delimiter).filter(Boolean);
+  const delim = pathDelimiter(platform);
+  const current = (env.PATH ?? env.Path ?? '').split(delim).filter(Boolean);
   const extra = wellKnownBinDirs(env, platform, home);
   const seen = new Set<string>();
   const merged: string[] = [];
@@ -69,7 +79,7 @@ export function rebuildPath(
     seen.add(key);
     merged.push(dir);
   }
-  return merged.join(delimiter);
+  return merged.join(delim);
 }
 
 export function findOnPath(
@@ -77,10 +87,11 @@ export function findOnPath(
   pathValue: string,
   platform: NodeJS.Platform | string = process.platform,
 ): string | null {
-  for (const dir of pathValue.split(delimiter)) {
+  const joinPath = pathApi(platform).join;
+  for (const dir of pathValue.split(pathDelimiter(platform))) {
     if (!dir) continue;
     for (const name of binaryNames(id, platform)) {
-      const candidate = join(dir, name);
+      const candidate = joinPath(dir, name);
       if (isExecutable(candidate, platform)) return candidate;
     }
   }
@@ -105,7 +116,7 @@ export function discoverCli(options: {
   if (fromPath) return { path: fromPath };
   for (const dir of wellKnownBinDirs(env, platform, home)) {
     for (const name of binaryNames(options.id, platform)) {
-      const candidate = join(dir, name);
+      const candidate = pathApi(platform).join(dir, name);
       if (isExecutable(candidate, platform)) return { path: candidate };
     }
   }
