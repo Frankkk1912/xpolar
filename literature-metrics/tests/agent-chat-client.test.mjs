@@ -221,6 +221,28 @@ test("health uses the pairing file and reports unauthorized without leaking the 
   });
 });
 
+test("explicit health refresh asks the helper to bypass its CLI probe cache", async () => {
+  const { LiteratureAgentChatClient } = loadClient();
+  const seen = [];
+  await withHelper((req, res) => {
+    seen.push(req.url);
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({
+      helper_version: "0.12.0",
+      mcp_ready: true,
+      agents: [{ id: "claude", cli_found: true, logged_in: true, version: "2.1", path: "/bin/claude" }],
+    }));
+  }, async (port) => {
+    const client = LiteratureAgentChatClient.create({
+      readPairing: async () => JSON.stringify({ port, token: "good-token" }),
+      fetch,
+    });
+    await client.health();
+    await client.health({ refresh: true });
+    assert.deepEqual(seen, ["/v1/health", "/v1/health?refresh=1"]);
+  });
+});
+
 test("POST /v1/turns streams tokens and cards, and a second turn is rejected while one is in flight", async () => {
   const { LiteratureAgentChatClient } = loadClient();
   let release;

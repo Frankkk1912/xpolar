@@ -29,6 +29,8 @@ function createElement(tag) {
     appendChild(child) { this.children.push(child); child.parent = this; return child; },
     replaceChildren(...kids) { this.children = []; for (const child of kids) this.appendChild(child); },
     addEventListener(type, listener) { this.listeners[type] = listener; },
+    focus() { this.focused = true; },
+    setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; },
     async click() { return this.listeners.click?.({ preventDefault() {} }); },
   };
   return node;
@@ -44,7 +46,7 @@ function walkAll(node, selector, found = []) {
 }
 
 function createDocument() {
-  return { createElement, getElementById() { return null; } };
+  return { createElement, activeElement: null, getElementById() { return null; } };
 }
 
 function text(node, selector) {
@@ -304,4 +306,208 @@ test("a missing ItemPaneManager hides chat without throwing", () => {
   assert.equal(missing.available, false);
   assert.equal(missing.reason, "missing-api");
   assert.match(logs.join("\n"), /not available/);
+});
+
+function parentPaper() {
+  return {
+    id: 11,
+    key: "9JJ9I46G",
+    libraryID: 1,
+    isRegularItem: () => true,
+    isAttachment: () => false,
+    getField: () => "EMPA-VISION Trial",
+    getAttachments: () => [22],
+  };
+}
+
+function childPdf(parent) {
+  return {
+    id: 22,
+    key: "PDFKEY01",
+    libraryID: 1,
+    parentItemID: parent.id,
+    parentItem: parent,
+    isRegularItem: () => false,
+    isAttachment: () => true,
+    isPDFAttachment: () => true,
+    attachmentContentType: "application/pdf",
+  };
+}
+
+function readerZotero(parent, pdf) {
+  const items = new Map([[parent.id, parent], [pdf.id, pdf]]);
+  return {
+    locale: "en-US",
+    Libraries: { get: () => ({ libraryType: "user" }) },
+    Items: { get: (id) => items.get(id) || null },
+    getMainWindow: () => ({ Zotero_Tabs: { selectedID: "reader-tab" } }),
+    Reader: { getByTabID: (tabID) => (tabID === "reader-tab" ? { itemID: pdf.id } : null) },
+    ItemPaneManager: {
+      registerSection(options) { readerZotero.section = options; return "pane"; },
+    },
+  };
+}
+
+test("PDF Reader attachment resolves the parent item, Current PDF scope, and attachment key", async () => {
+  const { LiteratureAgentChatPane } = load();
+  const parent = parentPaper();
+  const pdf = childPdf(parent);
+  const Zotero = readerZotero(parent, pdf);
+  const started = [];
+  LiteratureAgentChatPane.register({
+    Zotero,
+    client: {
+      inFlight: () => false,
+      async health() { return readyHealth(); },
+      async startTurn(input) {
+        started.push(input);
+        return { cancelled: false, unverified: false, answer_markdown: "Primary endpoint.", cards: [] };
+      },
+    },
+    schedule() { return 1; },
+    cancel() {},
+  });
+  const section = Zotero.ItemPaneManager.registerSection && readerZotero.section;
+  const doc = createDocument();
+  const body = createElement("section");
+  let enabled = null;
+  assert.equal(section.onItemChange({
+    body, doc, item: pdf, tabType: "reader", setEnabled: (value) => { enabled = value; },
+  }), true);
+  assert.equal(enabled, true);
+  section.onInit({ body, doc, item: pdf, tabType: "reader" });
+  section.onRender({ body, doc, item: pdf, tabType: "reader" });
+  await section.onAsyncRender({ body, doc, item: pdf, tabType: "reader" });
+  const scope = text(body, ".scope")[0];
+  assert.match(scope, /Current PDF/);
+  assert.match(scope, /EMPA-VISION Trial/);
+  assert.match(scope, /9JJ9I46G/);
+  const question = walkAll(body, ".question")[0];
+  question.value = "What is the primary endpoint of EMPA-VISION?";
+  question.listeners.input();
+  await walkAll(body, ".ask")[0].click();
+  assert.equal(started.length, 1);
+  assert.equal(started[0].item_key, "9JJ9I46G");
+  assert.equal(started[0].attachment_key, "PDFKEY01");
+  assert.equal(started[0].title, "EMPA-VISION Trial");
+});
+
+test("reader parent item still binds Current PDF from the open attachment", async () => {
+  const { LiteratureAgentChatPane } = load();
+  const parent = parentPaper();
+  const pdf = childPdf(parent);
+  const Zotero = readerZotero(parent, pdf);
+  LiteratureAgentChatPane.register({
+    Zotero,
+    client: { inFlight: () => false, async health() { return readyHealth(); }, async startTurn() { return { cards: [] }; } },
+    schedule() { return 1; },
+    cancel() {},
+  });
+  const section = readerZotero.section;
+  const doc = createDocument();
+  const body = createElement("section");
+  section.onItemChange({ body, doc, item: parent, tabType: "reader", setEnabled() {} });
+  section.onInit({ body, doc, item: parent, tabType: "reader" });
+  section.onRender({ body, doc, item: parent, tabType: "reader" });
+  await section.onAsyncRender({ body, doc, item: parent, tabType: "reader" });
+  assert.match(text(body, ".scope")[0], /Current PDF · EMPA-VISION Trial · 9JJ9I46G/);
+});
+
+test("Ask reports a visible error when no regular item can be bound", async () => {
+  const { LiteratureAgentChatPane } = load();
+  let section;
+  const started = [];
+  const orphan = {
+    id: 33,
+    key: "ORPHAN01",
+    libraryID: 1,
+    isRegularItem: () => false,
+    isAttachment: () => true,
+    isPDFAttachment: () => true,
+    attachmentContentType: "application/pdf",
+  };
+  LiteratureAgentChatPane.register({
+    Zotero: {
+      locale: "en-US",
+      Libraries: { get: () => ({ libraryType: "user" }) },
+      Items: { get: (id) => (id === 33 ? orphan : null) },
+      getMainWindow: () => ({ Zotero_Tabs: { selectedID: "reader-tab" } }),
+      Reader: { getByTabID: () => ({ itemID: 33 }) },
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    client: {
+      inFlight: () => false,
+      async health() { return readyHealth(); },
+      async startTurn(input) { started.push(input); return { cards: [] }; },
+    },
+    schedule() { return 1; },
+    cancel() {},
+  });
+  const doc = createDocument();
+  const body = createElement("section");
+  let enabled = null;
+  assert.equal(section.onItemChange({
+    body, doc, item: orphan, tabType: "reader", setEnabled: (value) => { enabled = value; },
+  }), true);
+  assert.equal(enabled, true);
+  section.onInit({ body, doc, item: orphan, tabType: "reader" });
+  section.onRender({ body, doc, item: orphan, tabType: "reader" });
+  await section.onAsyncRender({ body, doc, item: orphan, tabType: "reader" });
+  const question = walkAll(body, ".question")[0];
+  question.value = "What is the primary endpoint?";
+  question.listeners.input();
+  await walkAll(body, ".ask")[0].click();
+  assert.equal(started.length, 0);
+  assert.match(flatText(body), /Select a regular item, or open a PDF that belongs to one/);
+});
+
+test("background health polls leave the composer node, text, and selection alone", async () => {
+  const { LiteratureAgentChatPane } = load();
+  let section;
+  let tick;
+  let healthCalls = 0;
+  const item = parentPaper();
+  LiteratureAgentChatPane.register({
+    Zotero: {
+      locale: "en-US",
+      Libraries: { get: () => ({ libraryType: "user" }) },
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    client: {
+      inFlight: () => false,
+      async health() { healthCalls += 1; return readyHealth(); },
+    },
+    schedule(task, ms) {
+      assert.equal(ms, LiteratureAgentChatPane.HEALTH_POLL_MS);
+      tick = task;
+      return 7;
+    },
+    cancel() { tick = null; },
+  });
+  assert.equal(LiteratureAgentChatPane.HEALTH_POLL_MS >= 15000, true);
+  const doc = createDocument();
+  const body = createElement("section");
+  section.onInit({ body, doc, item, tabType: "library" });
+  section.onItemChange({ body, doc, item, tabType: "library", setEnabled() {} });
+  section.onRender({ body, doc, item, tabType: "library" });
+  await section.onAsyncRender({ body, doc, item, tabType: "library" });
+  const box = walkAll(body, ".question")[0];
+  const radio = walkAll(body, "input").find((node) => node.attributes.value === "claude");
+  box.value = "Keep this draft";
+  box.listeners.input();
+  box.selectionStart = 5;
+  box.selectionEnd = 9;
+  box.focus();
+  doc.activeElement = box;
+  const beforeCalls = healthCalls;
+  await tick();
+  assert.equal(healthCalls, beforeCalls + 1);
+  assert.equal(walkAll(body, ".question")[0], box);
+  assert.equal(box.value, "Keep this draft");
+  assert.equal(box.selectionStart, 5);
+  assert.equal(box.selectionEnd, 9);
+  assert.equal(box.focused, true);
+  assert.equal(walkAll(body, "input").find((node) => node.attributes.value === "claude"), radio);
+  await walkAll(body, ".reset")[0].click();
+  assert.equal(walkAll(body, ".question")[0].value, "");
 });

@@ -243,11 +243,12 @@ var LiteratureAgentChatClient = (function () {
       return fetchFn(url, init);
     }
 
-    async function health() {
+    async function health(options) {
       const found = await discover();
       if (!found.ok) return classifyHealth({ state: "helper_down", reason: found.reason });
       try {
-        const response = await request(found.pairing, "/v1/health", {
+        const refresh = !!(options && options.refresh);
+        const response = await request(found.pairing, refresh ? "/v1/health?refresh=1" : "/v1/health", {
           method: "GET",
           headers: authHeaders(found.pairing.token),
         });

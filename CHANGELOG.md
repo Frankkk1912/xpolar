@@ -10,16 +10,31 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
 ### Added
 
-- Local agent-chat helper (Slice 1): a loopback Node server that detects signed-in Claude Code and Codex CLIs, runs one read-only turn at a time against `ai4s-literature-zotero`, and returns ephemeral evidence-card answers. Codex uses a dedicated `CODEX_HOME` under the existing `literature-zotero-mcp` data directory. The Zotero item-pane chat UI is not in this change.
-- Zotero item-pane agent chat (Slice 2): a dedicated Ask section in the library and PDF Reader item panes talks to the local helper on `127.0.0.1` with the pairing token, streams one turn at a time, and shows ephemeral evidence cards that can jump to a PDF page. Chat never writes `evidence.jsonl` or mutates Zotero items, and it never asks for an API key. The Zotero add-on version is 0.12.0.
 - Evidence sidebar review drafts: the Evidence section groups each review project that contains the current item and can open the Markdown draft, the latest Word `.docx`, and the companion `.audit.md`. Refresh asks the local helper to re-export Word and the audit table from the existing draft with the runtime exporter. It does not call a model or rewrite the Markdown. Opening still works when the helper is offline; Refresh then says the helper must be running. The Zotero add-on version is 0.13.0.
 
 ### Changed
 
-- Renamed to XPOLAR (eXplainable Platform Of Literature Analysis & Review). The repository is now `Frankkk1912/xpolar`; GitHub redirects the old `ai4s-literature-workbench` URLs, including release downloads and the Zotero add-on update feed. The plugin and marketplace are named `xpolar` (install with `xpolar@xpolar`), the release archive is `xpolar-<version>.zip`, the setup skill is `xpolar-setup`, and the launchers are `Setup XPOLAR.bat` / `Setup XPOLAR.command`. To move an existing install, remove the old `ai4s-literature-workbench` plugin and marketplace and install `xpolar`.
-- Unchanged on purpose, so existing setups and libraries keep working: the private config, cache and data folders (still named `ai4s-literature-workbench`), the MCP server names `ai4s-literature-zotero` and `ai4s-literature-fulltext`, `AI4S_*` environment variables, Zotero tags and note markers (`AI4S-Evidence-Card` and the rest), and the Zotero add-on id. The Zotero add-on folder (`literature-metrics/`) still names the old repository in its manifest and update feed, because those URLs redirect. The published 0.11.0 and 0.12.0 update entries and hashes stay in `update.json`; 0.13.0 is added beside them.
+### Fixed
+
+## [0.12.0] - 2026-12-20
+
+Minor release since v0.11.0. The workbench is renamed XPOLAR. The Zotero add-on (literature-metrics) is 0.12.0 and gains an in-app agent chat sidebar: a local loopback Node helper (`agent-chat/`) talks to signed-in Claude Code or Codex CLIs through a read-only Zotero MCP allowlist, a Zotero 7.0+ Ask section in the library and PDF Reader item panes shows ephemeral evidence cards, PDF Reader tabs resolve the parent item and the open attachment, and helper health is polled on a 15s cache. The add-on update feed offers 0.12.0 beside the published 0.11.0 entry.
+
+### Added
+
+- Design for the in-Zotero chat sidebar (#98): a connected local agent answers from the current item, with the existing Evidence section kept as the read-only card renderer.
+- Local agent-chat helper (Slice 1, #99): a loopback Node server in `agent-chat/` that detects signed-in Claude Code and Codex CLIs, runs one read-only turn at a time against `ai4s-literature-zotero`, and returns ephemeral evidence-card answers. Codex uses a dedicated `CODEX_HOME` under the existing `literature-zotero-mcp` data directory. Only the read-only Zotero MCP allowlist is offered; write tools and other servers are refused.
+- Zotero item-pane agent chat (Slice 2, #100): a dedicated Ask section in the library and PDF Reader item panes (Zotero 7.0+) talks to the local helper on `127.0.0.1` with the pairing token, streams one turn at a time, and shows ephemeral evidence cards that can jump to a PDF page. Chat never writes `evidence.jsonl` or mutates Zotero items, and it never asks for an API key. The Zotero add-on version is 0.12.0.
+
+### Changed
+
+- Renamed to XPOLAR (eXplainable Platform Of Literature Analysis & Review) (#97). The repository is now `Frankkk1912/xpolar`; GitHub redirects the old `ai4s-literature-workbench` URLs, including release downloads and the Zotero add-on update feed. The plugin and marketplace are named `xpolar` (install with `xpolar@xpolar`), the release archive is `xpolar-<version>.zip`, the setup skill is `xpolar-setup`, and the launchers are `Setup XPOLAR.bat` / `Setup XPOLAR.command`. To move an existing install, remove the old `ai4s-literature-workbench` plugin and marketplace and install `xpolar`.
+- Unchanged on purpose, so existing setups and libraries keep working: the private config, cache and data folders (still named `ai4s-literature-workbench`), the MCP server names `ai4s-literature-zotero` and `ai4s-literature-fulltext`, `AI4S_*` environment variables, Zotero tags and note markers (`AI4S-Evidence-Card` and the rest), and the Zotero add-on id. The Zotero add-on folder (`literature-metrics/`) still names the old repository in its manifest and update feed, because those URLs redirect. The published 0.11.0 update entry and hash stay in `update.json`; 0.12.0 is added beside it.
+- The add-on update feed offers 0.12.0 at `releases/download/v0.12.0/literature-metrics-0.12.0.xpi` with the hash of the XPI the v0.12.0 release publishes. The published 0.11.0 entry and hash stay in `update.json`.
 
 ### Fixed
+
+- Zotero Ask pane (#101): PDF Reader tabs now bind the parent regular item and the open PDF, including when Zotero passes the child attachment. Clicking Ask without a regular item shows an error instead of doing nothing. Background helper-health polls no longer rebuild the composer, and the helper caches CLI availability probes for 15s so Library and Reader panes do not spawn `claude`/`codex` checks on every poll. Explicit Refresh bypasses that cache.
 
 ## [0.11.0] - 2026-12-10
 

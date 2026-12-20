@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentAdapter } from './adapters/types.js';
 import { validateChatAnswer, validateChatAnswerText } from './answer-schema.js';
-import { collectHealth } from './health.js';
+import { createHealthCache, HEALTH_CACHE_TTL_MS } from './health.js';
 import { helperLog } from './log.js';
 import { extractBearer, tokensEqual } from './pairing.js';
 import { sessionsDir } from './paths.js';
@@ -31,6 +31,7 @@ export interface HelperServerOptions {
   firstTokenTimeoutMs: number;
   nodePath?: string;
   refreshReview?: RefreshReviewFn;
+  healthCacheTtlMs?: number;
 }
 
 interface ActiveTurn {
@@ -93,6 +94,7 @@ function authorized(req: IncomingMessage, token: string): boolean {
 
 export function createHelperServer(options: HelperServerOptions): Server {
   let active: ActiveTurn | null = null;
+  const healthCache = createHealthCache(options.healthCacheTtlMs ?? HEALTH_CACHE_TTL_MS);
 
   const cancelActive = (id?: string) => {
     if (!active) return false;
@@ -127,7 +129,12 @@ export function createHelperServer(options: HelperServerOptions): Server {
 
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
       if (req.method === 'GET' && url.pathname === '/v1/health') {
-        const health = await collectHealth([options.adapters.claude, options.adapters.codex], options.pluginRoot);
+        const refresh = url.searchParams.get('refresh') === '1' || url.searchParams.get('refresh') === 'true';
+        const health = await healthCache.get(
+          [options.adapters.claude, options.adapters.codex],
+          options.pluginRoot,
+          { refresh },
+        );
         sendJson(res, 200, health);
         return;
       }
