@@ -24,11 +24,15 @@ function createElement(tag) {
     attributes: {},
     listeners: {},
     parent: null,
-    setAttribute(name, value) { this.attributes[name] = String(value); if (name === "id") this.id = String(value); },
+    disabled: false,
+    setAttribute(name, value) { this.attributes[name] = String(value); if (name === "id") this.id = String(value); if (name === "disabled") this.disabled = true; },
     appendChild(child) { this.children.push(child); child.parent = this; return child; },
     replaceChildren(...kids) { this.children = []; for (const child of kids) this.appendChild(child); },
     addEventListener(type, listener) { this.listeners[type] = listener; },
-    async click() { return this.listeners.click?.({ preventDefault() {} }); },
+    async click() {
+      if (this.disabled) return;
+      return this.listeners.click?.({ preventDefault() {} });
+    },
   };
   return node;
 }
@@ -256,6 +260,115 @@ test("item-pane fluent messages are attributes only, so they cannot erase the se
     assert.match(sourceText, /\.label\s*=/);
     assert.match(sourceText, /\.tooltiptext\s*=/);
   }
+});
+
+function project(overrides = {}) {
+  return {
+    slug: "alpha-review",
+    libraryDir: "user-0",
+    libraryType: "user",
+    libraryId: 0,
+    draft: { exists: true, path: "/data/reviews/user-0/alpha-review/draft.md" },
+    docx: { exists: false, path: null },
+    audit: { exists: false, path: null },
+    ...overrides,
+  };
+}
+
+test("renders review project groups for zero, one, and multiple slugs", () => {
+  const pane = loadPane();
+  const doc = createDocument();
+  const none = pane.render(doc, model(), "en", { projects: [] });
+  assert.equal(text(none, ".reviews-heading").length, 0);
+  assert.equal(walkAll(none, ".review-group").length, 0);
+
+  const one = pane.render(doc, model(), "en", {
+    projects: [project()],
+    helperOnline: true,
+  });
+  assert.equal(text(one, ".reviews-heading")[0], "Review drafts");
+  assert.deepEqual(text(one, ".review-slug"), ["alpha-review"]);
+  assert.equal(walkAll(one, ".open-draft").length, 1);
+  assert.equal(walkAll(one, ".open-word")[0].disabled, true);
+  assert.equal(text(one, ".review-status")[0], "Word has not been exported yet.");
+
+  const many = pane.render(doc, model(), "zh", {
+    projects: [
+      project(),
+      project({
+        slug: "beta-review",
+        docx: { exists: true, path: "/data/reviews/user-0/beta-review/exports/draft.vancouver.docx" },
+        audit: { exists: true, path: "/data/reviews/user-0/beta-review/exports/draft.vancouver.docx.audit.md" },
+      }),
+    ],
+    helperOnline: true,
+  });
+  assert.equal(text(many, ".reviews-heading")[0], "综述草稿");
+  assert.deepEqual(text(many, ".review-slug"), ["alpha-review", "beta-review"]);
+  assert.equal(walkAll(many, ".open-audit").length, 1);
+  assert.equal(walkAll(many, ".open-word")[1].disabled, false);
+});
+
+test("open actions, refresh state transitions, and helper-offline fallback stay visible", async () => {
+  const pane = loadPane();
+  let section;
+  const opened = [];
+  let projects = [project()];
+  let helperOnline = true;
+  let refreshCalls = 0;
+  const registration = pane.register({
+    Zotero: {
+      locale: "en-US",
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    rootURI: "jar:fake.xpi!/",
+    trail: { loadItem: async () => model(), fingerprint: async () => "cards" },
+    artifacts: {
+      listForItem: async () => projects,
+      fingerprint: async () => JSON.stringify(projects),
+      open: async (path) => { opened.push(path); return { ok: true }; },
+    },
+    client: {
+      health: async () => ({ state: helperOnline ? "ready" : "helper_down" }),
+      refreshReview: async () => {
+        refreshCalls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        projects = [project({
+          docx: { exists: true, path: "/data/reviews/user-0/alpha-review/exports/draft.vancouver.docx" },
+          audit: { exists: true, path: "/data/reviews/user-0/alpha-review/exports/draft.vancouver.docx.audit.md" },
+        })];
+        return { ok: true };
+      },
+    },
+    schedule() { return 1; },
+    cancel() {},
+    log() {},
+  });
+  const doc = createDocument();
+  const body = createElement("section");
+  const item = { key: "ABCD1234", isRegularItem: () => true };
+  section.onInit({ body, doc, item });
+  await section.onAsyncRender({ body, doc, item });
+  assert.equal(text(body, ".review-slug")[0], "alpha-review");
+  await walkAll(body, ".open-draft")[0].click();
+  assert.deepEqual(opened, ["/data/reviews/user-0/alpha-review/draft.md"]);
+
+  const refreshClick = walkAll(body, ".refresh-word")[0].click();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.match(flatText(body), /Refreshing/);
+  assert.equal(walkAll(body, ".refresh-word")[0].disabled, true);
+  await refreshClick;
+  assert.equal(refreshCalls, 1);
+  assert.equal(walkAll(body, ".open-word")[0].disabled, false);
+  assert.match(flatText(body), /re-exported/);
+
+  helperOnline = false;
+  await walkAll(body, ".refresh")[0].click();
+  assert.match(flatText(body), /local helper running/);
+  assert.equal(walkAll(body, ".refresh-word")[0].disabled, true);
+  await walkAll(body, ".open-word")[0].click();
+  assert.equal(opened.at(-1), "/data/reviews/user-0/alpha-review/exports/draft.vancouver.docx");
+  registration.unregister();
 });
 
 test("a XUL document with no head still shows Refresh and the empty state as HTML", async () => {

@@ -54,6 +54,17 @@ var LiteratureEvidencePane = (function () {
       abstractJump: "Abstract-only cards do not open a PDF page.",
       noAttachment: "This card has no PDF attachment.",
       readerUnavailable: "Zotero Reader could not open this attachment.",
+      reviews: "Review drafts",
+      openDraft: "Open draft",
+      openWord: "Open Word",
+      openAudit: "Open audit",
+      refreshWord: "Refresh Word",
+      refreshing: "Refreshing…",
+      noDraft: "No Markdown draft yet.",
+      noWord: "Word has not been exported yet.",
+      helperNeeded: "Refresh needs the local helper running. You can still open files that are already on disk.",
+      refreshOk: "Word and the audit table were re-exported.",
+      openFailed: "The file could not be opened.",
     },
     zh: {
       loading: "正在读取证据…",
@@ -83,6 +94,17 @@ var LiteratureEvidencePane = (function () {
       abstractJump: "仅有摘要的卡片不能跳转到 PDF 页。",
       noAttachment: "这张卡片没有 PDF 附件。",
       readerUnavailable: "无法在 Zotero 阅读器中打开这个附件。",
+      reviews: "综述草稿",
+      openDraft: "打开草稿",
+      openWord: "打开 Word",
+      openAudit: "打开审计表",
+      refreshWord: "刷新 Word",
+      refreshing: "正在刷新…",
+      noDraft: "还没有 Markdown 草稿。",
+      noWord: "还没有导出 Word。",
+      helperNeeded: "刷新需要本机助手正在运行。磁盘上已有的文件仍可打开。",
+      refreshOk: "已重新导出 Word 和审计表。",
+      openFailed: "无法打开这个文件。",
     },
   };
 
@@ -90,7 +112,11 @@ var LiteratureEvidencePane = (function () {
     ".literature-metrics-evidence { color: CanvasText; background: transparent; font-size: 12px; line-height: 1.45; min-width: 0; max-width: 100%; box-sizing: border-box; }",
     ".literature-metrics-evidence .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 6px; }",
     ".literature-metrics-evidence .status, .literature-metrics-evidence .banner, .literature-metrics-evidence .support { margin: 0 0 6px; }",
-    ".literature-metrics-evidence button.refresh { color: CanvasText; background: Canvas; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 3px; padding: 1px 8px; }",
+    ".literature-metrics-evidence button.refresh, .literature-metrics-evidence button.review-action { color: CanvasText; background: Canvas; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 3px; padding: 1px 8px; }",
+    ".literature-metrics-evidence .review-group { border: 1px solid rgba(128, 128, 128, 0.45); background: Canvas; border-radius: 4px; padding: 6px 8px; margin: 0 0 6px; }",
+    ".literature-metrics-evidence .review-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; }",
+    ".literature-metrics-evidence .review-status, .literature-metrics-evidence .review-error, .literature-metrics-evidence .helper-needed { margin: 4px 0 0; }",
+    ".literature-metrics-evidence button.review-action[disabled] { opacity: 0.6; }",
     ".literature-metrics-evidence .card { border: 1px solid rgba(128, 128, 128, 0.45); background: Canvas; border-radius: 4px; padding: 6px 8px; margin: 0 0 6px; }",
     ".literature-metrics-evidence .meta { display: flex; flex-wrap: wrap; gap: 6px; }",
     ".literature-metrics-evidence .chip { border: 1px solid rgba(128, 128, 128, 0.45); border-radius: 3px; padding: 0 5px; }",
@@ -99,7 +125,7 @@ var LiteratureEvidencePane = (function () {
     ".literature-metrics-evidence .card.openable:hover { outline: 1px solid Highlight; }",
     ".literature-metrics-evidence .card.disabled { cursor: default; }",
     "@media (prefers-color-scheme: dark) {",
-    "  .literature-metrics-evidence .card, .literature-metrics-evidence button.refresh { border-color: rgba(255, 255, 255, 0.28); }",
+    "  .literature-metrics-evidence .card, .literature-metrics-evidence .review-group, .literature-metrics-evidence button.refresh, .literature-metrics-evidence button.review-action { border-color: rgba(255, 255, 255, 0.28); }",
     "  .literature-metrics-evidence .chip { border-color: rgba(255, 255, 255, 0.28); }",
     "}",
   ].join("\n");
@@ -189,6 +215,77 @@ var LiteratureEvidencePane = (function () {
     return (model.warnings || []).some((code) => codes.has(code));
   }
 
+  function actionButton(doc, className, label, disabled) {
+    const button = element(doc, "button", "review-action " + className, label);
+    if (typeof button.setAttribute === "function") {
+      button.setAttribute("type", "button");
+      if (disabled) button.setAttribute("disabled", "disabled");
+    }
+    button.disabled = !!disabled;
+    return button;
+  }
+
+  function renderReviews(doc, root, strings, handlers) {
+    const projects = handlers && Array.isArray(handlers.projects) ? handlers.projects : [];
+    if (!projects.length) return;
+    root.appendChild(element(doc, "p", "reviews-heading", strings.reviews));
+    if (handlers && handlers.helperOnline === false) {
+      root.appendChild(element(doc, "p", "helper-needed", strings.helperNeeded));
+    }
+    for (const project of projects) {
+      const group = element(doc, "section", "review-group");
+      if (typeof group.setAttribute === "function") {
+        group.setAttribute("data-slug", project.slug || "");
+        group.setAttribute("data-library", project.libraryDir || "");
+      }
+      group.appendChild(element(doc, "p", "review-slug", project.slug || ""));
+      const actions = element(doc, "div", "review-actions");
+      const refreshing = handlers && handlers.refreshingKey === ((project.libraryDir || "") + ":" + (project.slug || ""));
+      const draftBtn = actionButton(doc, "open-draft", strings.openDraft, !(project.draft && project.draft.exists));
+      draftBtn.addEventListener("click", () => {
+        if (handlers && typeof handlers.onOpenDraft === "function") return handlers.onOpenDraft(project);
+      });
+      const wordBtn = actionButton(doc, "open-word", strings.openWord, !(project.docx && project.docx.exists));
+      wordBtn.addEventListener("click", () => {
+        if (handlers && typeof handlers.onOpenWord === "function") return handlers.onOpenWord(project);
+      });
+      actions.appendChild(draftBtn);
+      actions.appendChild(wordBtn);
+      if (project.audit && project.audit.exists) {
+        const auditBtn = actionButton(doc, "open-audit", strings.openAudit, false);
+        auditBtn.addEventListener("click", () => {
+          if (handlers && typeof handlers.onOpenAudit === "function") return handlers.onOpenAudit(project);
+        });
+        actions.appendChild(auditBtn);
+      }
+      const refreshBtn = actionButton(
+        doc,
+        "refresh-word",
+        refreshing ? strings.refreshing : strings.refreshWord,
+        refreshing || (handlers && handlers.helperOnline === false) || !(project.draft && project.draft.exists),
+      );
+      refreshBtn.addEventListener("click", () => {
+        if (refreshBtn.disabled) return;
+        if (handlers && typeof handlers.onRefreshWord === "function") return handlers.onRefreshWord(project);
+      });
+      actions.appendChild(refreshBtn);
+      group.appendChild(actions);
+      if (!(project.draft && project.draft.exists)) group.appendChild(element(doc, "p", "review-status", strings.noDraft));
+      else if (!(project.docx && project.docx.exists)) group.appendChild(element(doc, "p", "review-status", strings.noWord));
+      const key = (project.libraryDir || "") + ":" + (project.slug || "");
+      if (handlers && handlers.refreshError && handlers.refreshError.key === key) {
+        group.appendChild(element(doc, "p", "review-error", handlers.refreshError.message));
+      }
+      if (handlers && handlers.refreshOk && handlers.refreshOk.key === key) {
+        group.appendChild(element(doc, "p", "review-status refresh-ok", strings.refreshOk));
+      }
+      if (handlers && handlers.openError && handlers.openError.key === key) {
+        group.appendChild(element(doc, "p", "review-error", handlers.openError.message || strings.openFailed));
+      }
+      root.appendChild(group);
+    }
+  }
+
   function render(doc, model, locale, handlers) {
     const strings = stringsFor(locale);
     const safe = model || { status: "unavailable", cards: [] };
@@ -273,6 +370,7 @@ var LiteratureEvidencePane = (function () {
       block.appendChild(element(doc, "blockquote", "quote", card.quote || ""));
       root.appendChild(block);
     }
+    renderReviews(doc, root, strings, handlers);
     return root;
   }
 
@@ -288,7 +386,10 @@ var LiteratureEvidencePane = (function () {
     function stateFor(body) {
       let state = states.get(body);
       if (!state) {
-        state = { item: null, doc: null, token: null, timer: null, painting: false };
+        state = {
+          item: null, doc: null, token: null, timer: null, painting: false,
+          refreshingKey: null, refreshError: null, refreshOk: null, openError: null, helperOnline: null,
+        };
         states.set(body, state);
       }
       return state;
@@ -308,15 +409,108 @@ var LiteratureEvidencePane = (function () {
         catch (error) {
           log(error && error.message ? error.message : error);
         }
+        let projects = [];
+        try {
+          projects = state.item && deps.artifacts && typeof deps.artifacts.listForItem === "function"
+            ? await deps.artifacts.listForItem(state.item)
+            : [];
+        }
+        catch (error) {
+          log(error && error.message ? error.message : error);
+          projects = [];
+        }
+        if (deps.client && typeof deps.client.health === "function") {
+          try {
+            const health = await deps.client.health();
+            state.helperOnline = !!(health && health.state !== "helper_down" && health.state !== "unreachable" && health.state !== "unauthorized");
+          }
+          catch {
+            state.helperOnline = false;
+          }
+        }
+        else if (state.helperOnline == null) {
+          state.helperOnline = false;
+        }
+        const projectKey = (project) => (project.libraryDir || "") + ":" + (project.slug || "");
+        const openArtifact = async (project, file, missing) => {
+          const key = projectKey(project);
+          state.openError = null;
+          if (!file || !file.exists || !file.path) {
+            state.openError = { key, message: missing };
+            await paint(body, state.doc, state.item);
+            return;
+          }
+          try {
+            const opened = deps.artifacts && typeof deps.artifacts.open === "function"
+              ? await deps.artifacts.open(file.path)
+              : { ok: false, reason: "unavailable" };
+            if (!opened || opened.ok !== true) {
+              state.openError = { key, message: (opened && opened.message) || stringsFor(localeOf(Zotero)).openFailed };
+            }
+          }
+          catch (error) {
+            state.openError = { key, message: error && error.message ? error.message : stringsFor(localeOf(Zotero)).openFailed };
+          }
+          await paint(body, state.doc, state.item);
+        };
         const root = render(state.doc, model, localeOf(Zotero), {
           onRefresh: () => paint(body, state.doc, state.item),
           plan: typeof deps.plan === "function" ? deps.plan : null,
           onOpen: typeof deps.openCard === "function"
             ? (card) => deps.openCard(card, state.item)
             : null,
+          projects,
+          helperOnline: state.helperOnline,
+          refreshingKey: state.refreshingKey,
+          refreshError: state.refreshError,
+          refreshOk: state.refreshOk,
+          openError: state.openError,
+          onOpenDraft: (project) => openArtifact(project, project.draft, stringsFor(localeOf(Zotero)).noDraft),
+          onOpenWord: (project) => openArtifact(project, project.docx, stringsFor(localeOf(Zotero)).noWord),
+          onOpenAudit: (project) => openArtifact(project, project.audit, stringsFor(localeOf(Zotero)).openFailed),
+          onRefreshWord: async (project) => {
+            const key = projectKey(project);
+            const strings = stringsFor(localeOf(Zotero));
+            if (!deps.client || typeof deps.client.refreshReview !== "function" || state.helperOnline === false) {
+              state.refreshError = { key, message: strings.helperNeeded };
+              await paint(body, state.doc, state.item);
+              return;
+            }
+            state.refreshingKey = key;
+            state.refreshError = null;
+            state.refreshOk = null;
+            await paint(body, state.doc, state.item);
+            try {
+              await deps.client.refreshReview({
+                slug: project.slug,
+                library_type: project.libraryType,
+                library_id: project.libraryId,
+              });
+              state.refreshOk = { key };
+            }
+            catch (error) {
+              const code = error && error.code;
+              state.refreshError = {
+                key,
+                message: code === "helper_down" || code === "unreachable"
+                  ? strings.helperNeeded
+                  : (error && error.message ? error.message : strings.helperNeeded),
+              };
+            }
+            finally {
+              state.refreshingKey = null;
+            }
+            await paint(body, state.doc, state.item);
+          },
         });
         replaceChildren(body, root);
-        try { state.token = state.item && deps.trail ? await deps.trail.fingerprint(state.item) : ""; }
+        try {
+          const trailToken = state.item && deps.trail ? await deps.trail.fingerprint(state.item) : "";
+          const artifactToken = state.item && deps.artifacts && typeof deps.artifacts.fingerprint === "function"
+            ? await deps.artifacts.fingerprint(state.item)
+            : "";
+          state.token = trailToken + "||" + artifactToken;
+        }
         catch { state.token = "unreadable"; }
       }
       catch (error) {
@@ -348,7 +542,13 @@ var LiteratureEvidencePane = (function () {
           state.timer = deps.schedule(async () => {
             if (!state.item || state.painting) return;
             let token = state.token;
-            try { token = await deps.trail.fingerprint(state.item); }
+            try {
+              const trailToken = await deps.trail.fingerprint(state.item);
+              const artifactToken = deps.artifacts && typeof deps.artifacts.fingerprint === "function"
+                ? await deps.artifacts.fingerprint(state.item)
+                : "";
+              token = trailToken + "||" + artifactToken;
+            }
             catch { return; }
             if (token !== state.token) await paint(props.body, state.doc, state.item);
           }, POLL_MS);

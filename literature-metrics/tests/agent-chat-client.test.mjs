@@ -394,6 +394,42 @@ test("createDesktop reads the pairing file from the resolved data directory", as
   assert.equal(found.pairing.port, 34567);
 });
 
+test("lists review artifacts and refreshes Word through authenticated helper endpoints", async () => {
+  const { LiteratureAgentChatClient } = loadClient();
+  const calls = [];
+  await withHelper((req, res) => {
+    calls.push({ url: req.url, method: req.method, auth: req.headers.authorization });
+    if (req.url.startsWith("/v1/reviews?") && req.method === "GET") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, projects: [{ slug: "alpha-review" }, { slug: "beta-review" }] }));
+      return;
+    }
+    if (req.url === "/v1/reviews/refresh" && req.method === "POST") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, summary: "Re-exported 1 citation(s)." }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  }, async (port) => {
+    const client = LiteratureAgentChatClient.create({
+      readPairing: async () => JSON.stringify({ port, token: "secret-token" }),
+      fetch,
+    });
+    const listed = await client.listReviews({ item_key: "ABCD1234" });
+    assert.deepEqual(listed.projects.map((project) => project.slug), ["alpha-review", "beta-review"]);
+    const refreshed = await client.refreshReview({ slug: "alpha-review", library_type: "user", library_id: 0 });
+    assert.equal(refreshed.ok, true);
+    assert.equal(calls.every((call) => call.auth === "Bearer secret-token"), true);
+  });
+
+  const offline = LiteratureAgentChatClient.create({
+    readPairing: async () => null,
+    fetch,
+  });
+  await assert.rejects(() => offline.refreshReview({ slug: "alpha-review" }), (error) => error.code === "helper_down");
+});
+
 test("the add-on client can health-check and stream a turn against the real helper", async (t) => {
   const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   const helperRoot = join(repo, "agent-chat");

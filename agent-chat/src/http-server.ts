@@ -10,6 +10,15 @@ import { extractBearer, tokensEqual } from './pairing.js';
 import { sessionsDir } from './paths.js';
 import { parseTurnRequest } from './turn-request.js';
 import type { AgentId } from './discovery.js';
+import {
+  assertSafeItemKey,
+  assertSafeSlug,
+  createSlugLock,
+  listReviewArtifacts,
+  refreshReviewViaRuntime,
+  ReviewRequestError,
+  type RefreshReviewFn,
+} from './reviews.js';
 
 const MAX_BODY = 64 * 1024;
 
@@ -21,6 +30,7 @@ export interface HelperServerOptions {
   turnTimeoutMs: number;
   firstTokenTimeoutMs: number;
   nodePath?: string;
+  refreshReview?: RefreshReviewFn;
 }
 
 interface ActiveTurn {
@@ -92,6 +102,9 @@ export function createHelperServer(options: HelperServerOptions): Server {
     return true;
   };
 
+  const withSlugLock = createSlugLock();
+  const refreshReview = options.refreshReview ?? refreshReviewViaRuntime;
+
   const server = createServer(async (req, res) => {
     try {
       if (!isLoopback(req) || !hostAllowed(req)) {
@@ -116,6 +129,92 @@ export function createHelperServer(options: HelperServerOptions): Server {
       if (req.method === 'GET' && url.pathname === '/v1/health') {
         const health = await collectHealth([options.adapters.claude, options.adapters.codex], options.pluginRoot);
         sendJson(res, 200, health);
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/v1/reviews') {
+        try {
+          const itemKeyRaw = url.searchParams.get('item_key');
+          const slugRaw = url.searchParams.get('slug');
+          const libraryTypeRaw = url.searchParams.get('library_type');
+          const libraryIdRaw = url.searchParams.get('library_id');
+          if (!itemKeyRaw && !slugRaw) {
+            sendJson(res, 400, { error: 'invalid_query', message: 'Pass item_key or slug.' });
+            return;
+          }
+          const itemKey = itemKeyRaw ? assertSafeItemKey(itemKeyRaw) : undefined;
+          const slug = slugRaw ? assertSafeSlug(slugRaw) : undefined;
+          const libraryType = libraryTypeRaw === 'user' || libraryTypeRaw === 'group' ? libraryTypeRaw : undefined;
+          if (libraryTypeRaw && !libraryType) {
+            sendJson(res, 400, { error: 'invalid_library', message: 'library_type must be user or group.' });
+            return;
+          }
+          const libraryId = libraryIdRaw == null || libraryIdRaw === '' ? undefined : Number(libraryIdRaw);
+          const projects = await listReviewArtifacts({
+            dataDir: options.dataDir,
+            itemKey,
+            slug,
+            libraryType,
+            libraryId,
+          });
+          sendJson(res, 200, { ok: true, projects });
+        } catch (error) {
+          if (error instanceof ReviewRequestError) {
+            sendJson(res, error.status, { error: error.code, message: error.message });
+            return;
+          }
+          throw error;
+        }
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/v1/reviews/refresh') {
+        let body: unknown;
+        try {
+          body = JSON.parse(await readBody(req));
+        } catch (error) {
+          const status = (error as { status?: number }).status ?? 400;
+          sendJson(res, status, { error: 'invalid_json' });
+          return;
+        }
+        try {
+          if (!body || typeof body !== 'object' || Array.isArray(body)) {
+            throw new ReviewRequestError('invalid_json', 'Refresh body must be an object.');
+          }
+          const payload = body as Record<string, unknown>;
+          if (typeof payload.path === 'string' || typeof payload.directory === 'string' || typeof payload.draft_path === 'string') {
+            throw new ReviewRequestError('invalid_path', 'Refresh accepts a review slug, not a filesystem path.');
+          }
+          const slug = assertSafeSlug(payload.slug);
+          const libraryType = payload.library_type === 'user' || payload.library_type === 'group'
+            ? payload.library_type
+            : undefined;
+          if (payload.library_type !== undefined && !libraryType) {
+            throw new ReviewRequestError('invalid_library', 'library_type must be user or group.');
+          }
+          const libraryId = payload.library_id === undefined ? undefined : payload.library_id;
+          if (libraryId !== undefined && (!Number.isInteger(libraryId) || (libraryId as number) < 0)) {
+            throw new ReviewRequestError('invalid_library', 'library_id is invalid.');
+          }
+          const lockKey = `${libraryType ?? 'any'}-${libraryId ?? 'any'}:${slug}`;
+          const result = await withSlugLock(lockKey, () => refreshReview({
+            dataDir: options.dataDir,
+            pluginRoot: options.pluginRoot,
+            slug,
+            libraryType,
+            libraryId: libraryId as number | undefined,
+          }));
+          sendJson(res, 200, result);
+        } catch (error) {
+          if (error instanceof ReviewRequestError) {
+            sendJson(res, error.status, { error: error.code, message: error.message });
+            return;
+          }
+          sendJson(res, 500, {
+            error: 'refresh_failed',
+            message: error instanceof Error ? error.message : String(error),
+          });
+        }
         return;
       }
 
