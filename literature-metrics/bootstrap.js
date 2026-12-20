@@ -192,6 +192,7 @@ function startEvidencePane(data, scope) {
     Services.scriptloader.loadSubScript(data.rootURI + "src/evidence-trail.js", scope);
     Services.scriptloader.loadSubScript(data.rootURI + "src/evidence-reader.js", scope);
     Services.scriptloader.loadSubScript(data.rootURI + "src/review-artifacts.js", scope);
+    Services.scriptloader.loadSubScript(data.rootURI + "src/literature-handoff.js", scope);
     Services.scriptloader.loadSubScript(data.rootURI + "src/agent-chat-client.js", scope);
     Services.scriptloader.loadSubScript(data.rootURI + "src/evidence-pane.js", scope);
     if (!scope.LiteratureEvidenceTrail || !scope.LiteratureEvidencePane) return;
@@ -205,6 +206,16 @@ function startEvidencePane(data, scope) {
         Zotero, Services, Components, IOUtils: io.IOUtils, PathUtils: io.PathUtils,
       })
       : null;
+    const handoff = scope.LiteratureHandoff && typeof scope.LiteratureHandoff.createDesktop === "function"
+      ? scope.LiteratureHandoff.createDesktop({
+        Zotero, Services, Components, IOUtils: io.IOUtils, PathUtils: io.PathUtils,
+      })
+      : null;
+    const copyText = (text) => {
+      const helper = Components.classes["@mozilla.org/widget/clipboardhelper;1"]
+        .getService(Components.interfaces.nsIClipboardHelper);
+      helper.copyString(String(text));
+    };
     let client = null;
     try {
       if (scope.LiteratureAgentChatClient && typeof scope.LiteratureAgentChatClient.createDesktop === "function") {
@@ -226,6 +237,8 @@ function startEvidencePane(data, scope) {
         Zotero, Services, Components, IOUtils: io.IOUtils, PathUtils: io.PathUtils,
       }),
       artifacts,
+      handoff,
+      copyText,
       client,
       plan: reader ? (card) => reader.plan(card) : null,
       openCard: reader ? (card, item) => reader.open(card, item) : null,

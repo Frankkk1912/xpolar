@@ -7,7 +7,7 @@
 //   1. `git archive` the current HEAD into a temp folder (tracked files only)
 //   2. Read root mcp.json, expand ${CURSOR_PLUGIN_ROOT} the way Cursor does
 //      (leave ${PLUGIN_ROOT} literal), start each server through that launcher
-//   3. Confirm tools/list matches the workbench profile (46 + 6 tools)
+//   3. Confirm tools/list matches the workbench profile (47 + 6 tools)
 //
 // The MCP client SDK is loaded from this checkout's runtime/node_modules; the
 // archived plugin tree never sees that folder.
@@ -39,6 +39,7 @@ const EXPECTED_RUNTIME_TOOLS = [
   'review_outline_check',
   'review_passages',
   'review_project_init',
+  'review_save_draft',
   'review_verify_draft',
   'setup_status',
   'zotero_ai_summary_context',
@@ -208,6 +209,8 @@ try {
     'fulltext-runtime/bundle/index.mjs',
     '.mcp.json',
     '.codebuddy-plugin/plugin.json',
+    '.cursor-plugin/plugin.json',
+    'plugin.json',
   ]) {
     if (!existsSync(join(pluginRoot, rel))) throw new Error(`git archive is missing ${rel}`);
   }
@@ -216,6 +219,20 @@ try {
   const mcp = JSON.parse(readFileSync(join(pluginRoot, 'mcp.json'), 'utf8'));
   const project = JSON.parse(readFileSync(join(pluginRoot, '.mcp.json'), 'utf8'));
   const codebuddy = JSON.parse(readFileSync(join(pluginRoot, '.codebuddy-plugin', 'plugin.json'), 'utf8'));
+  const cursorPlugin = JSON.parse(readFileSync(join(pluginRoot, '.cursor-plugin', 'plugin.json'), 'utf8'));
+  const agentPlugin = JSON.parse(readFileSync(join(pluginRoot, 'plugin.json'), 'utf8'));
+  if (cursorPlugin.mcpServers !== './mcp.json') {
+    throw new Error(`.cursor-plugin/plugin.json must point mcpServers at ./mcp.json, got ${JSON.stringify(cursorPlugin.mcpServers)}`);
+  }
+  if (agentPlugin.mcpServers !== './mcp.json') {
+    throw new Error(`plugin.json must point mcpServers at ./mcp.json, got ${JSON.stringify(agentPlugin.mcpServers)}`);
+  }
+  for (const file of ['mcp.json', '.mcp.json', '.codebuddy-plugin/plugin.json', '.cursor-plugin/plugin.json', 'plugin.json']) {
+    const encoded = readFileSync(join(pluginRoot, file), 'utf8');
+    if (encoded.includes('/dist/index.js') || encoded.includes('runtime/dist') || encoded.includes('fulltext-runtime/dist')) {
+      throw new Error(`${file} still points at dist/index.js; marketplace installs need committed bundles.`);
+    }
+  }
   for (const [name, server] of Object.entries(mcp.mcpServers)) {
     const relativeEntry = bundleArg(server.args);
     const entry = join(pluginRoot, relativeEntry);
@@ -233,7 +250,7 @@ try {
       throw new Error(`.codebuddy-plugin/plugin.json ${name} still points away from bundles: ${buddyArg}`);
     }
   }
-  report('Cursor, Codex (.mcp.json), and CodeBuddy manifests agree on bundle entries', true);
+  report('Cursor, Codex (.mcp.json), CodeBuddy, and Grok plugin manifests agree on bundle entries', true);
 
   const driver = await loadClient();
   const zotero = mcp.mcpServers['ai4s-literature-zotero'];
@@ -253,7 +270,7 @@ try {
         XDG_CONFIG_HOME: join(homeDir, '.config'),
         CURSOR_PLUGIN_ROOT: pluginRoot,
         ...(zotero.env || {}),
-        // Workbench profile is required for the expected 46-tool list.
+        // Workbench profile is required for the expected 47-tool list.
         LITERATURE_ZOTERO_MCP_TOOL_PROFILE: 'workbench',
         ZOTEUS_LOCAL: 'off',
         ZOTEUS_EMBEDDINGS: 'off',
@@ -263,7 +280,7 @@ try {
     report(`ai4s-literature-zotero tools/list returns ${EXPECTED_RUNTIME_TOOLS.length} workbench tools`, true);
     process.stdout.write(`      tools: ${tools.sort().join(', ')}\n`);
   } catch (error) {
-    report('ai4s-literature-zotero tools/list returns 46 workbench tools', false, error instanceof Error ? error.message : String(error));
+    report('ai4s-literature-zotero tools/list returns 47 workbench tools', false, error instanceof Error ? error.message : String(error));
   }
 
   try {

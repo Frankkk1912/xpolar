@@ -181,6 +181,49 @@ function assertMcpResolution(artifacts) {
       fail(`.mcp.json server ${name} entry does not exist yet: ${artifactPath}. Build it first.`);
     }
   }
+
+  // Marketplace hosts also read mcp.json, plugin.json, and .cursor-plugin/plugin.json.
+  // Those files must keep launching the same committed bundles, never dist/.
+  const marketplaceFiles = [
+    ['mcp.json', (config) => config.mcpServers],
+    ['plugin.json', (config) => {
+      if (config.mcpServers !== './mcp.json') fail('plugin.json mcpServers must be ./mcp.json');
+      return null;
+    }],
+    ['.cursor-plugin/plugin.json', (config) => {
+      if (config.mcpServers !== './mcp.json') fail('.cursor-plugin/plugin.json mcpServers must be ./mcp.json');
+      return null;
+    }],
+  ];
+  for (const [file, serversOf] of marketplaceFiles) {
+    let config;
+    try {
+      config = readJson(file);
+    } catch (error) {
+      fail(`${file} is not readable JSON: ${error instanceof Error ? error.message : error}`);
+      continue;
+    }
+    const encoded = JSON.stringify(config);
+    if (encoded.includes('/dist/index.js') || encoded.includes('runtime/dist') || encoded.includes('fulltext-runtime/dist')) {
+      fail(`${file} still points at a dist/ MCP entry; marketplace installs need committed bundles.`);
+    }
+    const servers = serversOf(config);
+    if (!servers) continue;
+    for (const [name, artifactPath] of expected) {
+      const server = servers[name];
+      if (!server) {
+        fail(`${file} is missing server ${name}`);
+        continue;
+      }
+      const args = Array.isArray(server.args) ? server.args : [];
+      if (!args.includes(artifactPath)) {
+        fail(`${file} server ${name} must launch ${artifactPath}`);
+      }
+      if (!existsSync(repoPath(artifactPath))) {
+        fail(`${file} server ${name} entry does not exist yet: ${artifactPath}. Build it first.`);
+      }
+    }
+  }
 }
 
 function run(commandName, args, cwd, timeout) {

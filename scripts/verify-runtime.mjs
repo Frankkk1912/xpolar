@@ -48,6 +48,7 @@ const expected = [
   'review_outline_check',
   'review_passages',
   'review_project_init',
+  'review_save_draft',
   'review_verify_draft',
   'setup_status',
   'zotero_ai_summary_context',

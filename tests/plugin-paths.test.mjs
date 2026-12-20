@@ -72,6 +72,11 @@ test('the shared project MCP config stays relative for non-plugin hosts', () => 
   for (const server of Object.values(projectMcp)) assert.equal(server.cwd, '.');
 });
 
+test('Grok Build and Agent Plugins manifests load mcp.json instead of dist entries', () => {
+  assert.equal(readJson('.cursor-plugin/plugin.json').mcpServers, './mcp.json');
+  assert.equal(readJson('plugin.json').mcpServers, './mcp.json');
+});
+
 test('Cursor / Agent Plugins mcp.json keeps both plugin-root tokens and the shared bootstrap', async () => {
   const { MCP_BOOTSTRAP } = await import('../scripts/launch-plugin-mcp.mjs');
   const cursor = readJson('mcp.json');

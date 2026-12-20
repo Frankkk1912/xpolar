@@ -35,6 +35,12 @@ evidence. Keep **仅有摘要** visible when a claim relies on abstract support.
 
 ## Verification and export
 
+After writing or updating `draft.md`, call `review_save_draft` with that
+Markdown. It writes `draft.md` and immediately exports the Word `.docx` plus
+the companion `.audit.md`. If `draft.md` was written another way, call
+`review_export` with `format: "docx"` and `draft_file: "draft.md"` before
+continuing. Sidebar freshness does not wait for the final delivery export.
+
 1. Call `review_verify_draft` with `slug` or `project_dir` and either
    `draft_text` or `draft_file`. Fix errors for unknown references, stale
    sources, locator and quote mismatches, numeric mismatches, and uncited

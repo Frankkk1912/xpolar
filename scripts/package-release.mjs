@@ -110,7 +110,7 @@ const pluginName = `xpolar-${version}`;
 const pluginRoot = join(staging, pluginName);
 mkdirSync(pluginRoot, { recursive: true });
 
-for (const dir of ['.claude-plugin', '.codex-plugin', '.codebuddy-plugin']) {
+for (const dir of ['.claude-plugin', '.codex-plugin', '.codebuddy-plugin', '.cursor-plugin']) {
   copyTree(join(repoRoot, dir), join(pluginRoot, dir));
 }
 copyTree(join(repoRoot, 'skills'), join(pluginRoot, 'skills'), (name) => name === 'tests' || name === '__pycache__' || name.endsWith('.pyc'));
@@ -124,9 +124,11 @@ for (const name of ['Setup XPOLAR.bat', 'Setup XPOLAR.command']) {
 chmodSync(join(pluginRoot, 'Setup XPOLAR.command'), 0o755);
 mkdirSync(join(pluginRoot, 'scripts'), { recursive: true });
 cpSync(join(repoRoot, 'scripts', 'install-host.mjs'), join(pluginRoot, 'scripts', 'install-host.mjs'));
+cpSync(join(repoRoot, 'scripts', 'launch-plugin-mcp.mjs'), join(pluginRoot, 'scripts', 'launch-plugin-mcp.mjs'));
 for (const file of [
   'bundle-manifest.json', 'install-manifest.json', 'INSTALL.md', 'README.md', 'README_CN.md',
   'LICENSE', 'THIRD_PARTY_NOTICES.md', 'CHANGELOG.md',
+  'mcp.json', 'plugin.json',
 ]) {
   cpSync(join(repoRoot, file), join(pluginRoot, file));
 }
@@ -134,6 +136,21 @@ for (const file of [
 // Repository manifests already launch the committed self-contained bundles (so a
 // marketplace git copy needs no rewrite). Keep the root .mcp.json relative for
 // other hosts; CodeBuddy expands its own plugin-root variable.
+for (const file of ['mcp.json', 'plugin.json', '.cursor-plugin/plugin.json']) {
+  const encoded = JSON.stringify(readJson(file));
+  if (encoded.includes('/dist/index.js') || encoded.includes('runtime/dist') || encoded.includes('fulltext-runtime/dist')) {
+    fail(`${file} still points at dist; marketplace installs need bundle entries.`);
+  }
+}
+for (const [file, expectedPointer] of [
+  ['plugin.json', './mcp.json'],
+  ['.cursor-plugin/plugin.json', './mcp.json'],
+]) {
+  if (readJson(file).mcpServers !== expectedPointer) {
+    fail(`${file} mcpServers must be ${expectedPointer}.`);
+  }
+}
+
 for (const [file, prefix] of [
   ['.mcp.json', '.'],
   ['.codebuddy-plugin/plugin.json', '${CODEBUDDY_PLUGIN_ROOT}'],

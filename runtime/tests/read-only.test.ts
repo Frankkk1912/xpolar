@@ -64,7 +64,7 @@ const closeReadingLocalTools = [
 describe('workbench tool profile', () => {
   const config = { toolProfile: 'workbench', readOnly: false, oauth: { enabled: false } } as any;
 
-  it('exposes 46 workbench tools, including the three setup tools', () => {
+  it('exposes 47 workbench tools, including the three setup tools', () => {
     expect(selectActiveTools(config).map((tool) => tool.name)).toEqual([
       'setup_status',
       'open_setup',
@@ -102,6 +102,7 @@ describe('workbench tool profile', () => {
       'review_outline_check',
       'review_verify_draft',
       'review_export',
+      'review_save_draft',
       'zotero_apply_review_notes',
       'zotero_apply_artifact_note',
       ...closeReadingLocalTools.slice(0, 5),
@@ -150,13 +151,13 @@ describe('workbench tool profile', () => {
     for (const tool of [
       'review_project_init', 'review_corpus_build', 'review_passages',
       'review_evidence_add', 'review_evidence_list', 'review_evidence_update', 'review_evidence_remove',
-      'review_outline_check', 'review_verify_draft', 'review_export',
+      'review_outline_check', 'review_verify_draft', 'review_export', 'review_save_draft',
     ]) {
       expect(names).toContain(tool);
     }
     expect(names).not.toContain('zotero_apply_close_reading_notes');
     expect(names).toEqual(expect.arrayContaining(closeReadingLocalTools));
-    expect(names).toHaveLength(30);
+    expect(names).toHaveLength(31);
   });
 
   it('offers close-reading browsing and local promotion with read-only Zotero access', () => {

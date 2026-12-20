@@ -33,6 +33,7 @@ describe('review tool handlers', () => {
     ['review_verify_draft', { slug, draft_text: '# Draft', writing_mode: 'review' }],
     ['review_export', { slug, draft_text: '# Draft', format: 'pdf' }],
     ['review_export', { slug, draft_text: '# Draft', format: 'docx', style: '../nature' }],
+    ['review_save_draft', { slug, draft_text: '   ' }],
     ['zotero_apply_review_notes', { slug, dry_run: false, confirm_plan_hash: 'wrong' }],
   ])('validates input for %s', async (name, args) => {
     await expect(call(name, args, reviewMock(dataDir).ctx)).rejects.toBeInstanceOf(z.ZodError);
@@ -130,6 +131,20 @@ describe('review tool handlers', () => {
       content: expect.stringContaining('The chamber recorded a plateau (1).'),
       bibliography_audit: [{ citation_locators: '1187', evidence_page_labels: '1187' }],
     });
+    const savedDraft = await call('review_save_draft', {
+      slug,
+      draft_text: 'The chamber recorded a plateau [@EC-ENITEM01-0001, p. 1187].',
+    }, mock.ctx);
+    expect(savedDraft.structuredContent).toMatchObject({
+      draft_path: join(directory, 'draft.md'),
+      format: 'docx',
+      path: join(directory, 'exports', 'draft.vancouver.docx'),
+      audit_path: join(directory, 'exports', 'draft.vancouver.docx.audit.md'),
+    });
+    expect(await readFile(join(directory, 'draft.md'), 'utf8')).toContain('The chamber recorded a plateau');
+    expect((await readFile(join(directory, 'exports', 'draft.vancouver.docx'))).byteLength).toBeGreaterThan(0);
+    expect(await readFile(join(directory, 'exports', 'draft.vancouver.docx.audit.md'), 'utf8')).toContain('| Item key |');
+
     const exportAudit = await readFile(join(directory, 'exports', 'draft.vancouver.md.audit.md'), 'utf8');
     expect(exportAudit).toContain('| Citation locators | Exact evidence pages |');
     expect(exportAudit).toContain('| supported | 1187 | 1187 |');

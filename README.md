@@ -62,7 +62,7 @@
 
 ## 🧰 Core Modules & Architecture
 
-Three specialized skills handle the pipeline: `literature-research` runs retrieval and ranking, `literature-manager` manages Zotero syncing and cleanup, and `literature-writing` handles evidence-traced drafting. On first run, `xpolar-setup` inspects your environment and reports what is ready. Under the hood, the Zotero MCP workbench profile exposes 46 tools—30 of which remain active in read-only mode without modifying your library (two of those solely launch the local key setup page or download the search helper).
+Three specialized skills handle the pipeline: `literature-research` runs retrieval and ranking, `literature-manager` manages Zotero syncing and cleanup, and `literature-writing` handles evidence-traced drafting. On first run, `xpolar-setup` inspects your environment and reports what is ready. Under the hood, the Zotero MCP workbench profile exposes 47 tools—31 of which remain active in read-only mode without modifying your library (two of those solely launch the local key setup page or download the search helper).
 
 ### 🔎 Retrieval & Ranking
 

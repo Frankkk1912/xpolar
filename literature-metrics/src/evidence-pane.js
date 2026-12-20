@@ -3,7 +3,9 @@
  *
  * Registers through Zotero.ItemPaneManager when that API exists (Zotero 7 and
  * later). If registration is missing or rejected, the section stays hidden and
- * the rest of the add-on keeps running. The section never writes.
+ * the rest of the add-on keeps running. Evidence cards stay read-only. The
+ * Literature handoff action writes a local snapshot under the workbench data
+ * directory and does not change the Zotero library.
  *
  * Header and sidenav labels use Fluent ids. Body copy uses the same zh/en
  * split, chosen from Zotero.locale, so the tests can render without Fluent.
@@ -66,6 +68,10 @@ var LiteratureEvidencePane = (function () {
       helperNeeded: "Refresh needs the local helper running. You can still open files that are already on disk.",
       refreshOk: "Word and the audit table were re-exported.",
       openFailed: "The file could not be opened.",
+      staleWord: "The Markdown draft is newer than Word. Refreshing the export…",
+      sendLiterature: "Send to Literature",
+      handoffCopied: "Copied Literature handoff. Paste it into the Literature bot.",
+      handoffFailed: "The Literature handoff could not be copied.",
     },
     zh: {
       loading: "正在读取证据…",
@@ -107,6 +113,10 @@ var LiteratureEvidencePane = (function () {
       helperNeeded: "刷新需要本机助手正在运行。磁盘上已有的文件仍可打开。",
       refreshOk: "已重新导出 Word 和审计表。",
       openFailed: "无法打开这个文件。",
+      staleWord: "Markdown 草稿比 Word 新，正在重新导出…",
+      sendLiterature: "发给文献助手",
+      handoffCopied: "已复制文献交接内容。请粘贴给文献助手。",
+      handoffFailed: "无法复制文献交接内容。",
     },
   };
 
@@ -275,6 +285,9 @@ var LiteratureEvidencePane = (function () {
       else {
         if (!(project.docx && project.docx.exists)) group.appendChild(element(doc, "p", "review-status", strings.noWord));
         if (!(project.audit && project.audit.exists)) group.appendChild(element(doc, "p", "review-status", strings.noAudit));
+        if (handlers && handlers.staleKey === ((project.libraryDir || "") + ":" + (project.slug || ""))) {
+          group.appendChild(element(doc, "p", "review-status stale-word", strings.staleWord));
+        }
       }
       const key = (project.libraryDir || "") + ":" + (project.slug || "");
       if (handlers && handlers.refreshError && handlers.refreshError.key === key
@@ -306,7 +319,16 @@ var LiteratureEvidencePane = (function () {
       if (handlers && typeof handlers.onRefresh === "function") return handlers.onRefresh();
     });
     toolbar.appendChild(refresh);
+    if (handlers && typeof handlers.onHandoff === "function") {
+      const send = element(doc, "button", "review-action send-literature", strings.sendLiterature);
+      if (typeof send.setAttribute === "function") send.setAttribute("type", "button");
+      send.addEventListener("click", () => handlers.onHandoff());
+      toolbar.appendChild(send);
+    }
     root.appendChild(toolbar);
+    if (handlers && handlers.handoffNotice) {
+      root.appendChild(element(doc, "p", "status handoff-notice", handlers.handoffNotice));
+    }
 
     if (safe.status === "loading") {
       root.appendChild(element(doc, "p", "status", strings.loading));
@@ -394,6 +416,7 @@ var LiteratureEvidencePane = (function () {
         state = {
           item: null, doc: null, token: null, timer: null, painting: false,
           refreshingKey: null, refreshError: null, refreshOk: null, openError: null, helperOnline: null,
+          autoRefreshToken: null, staleKey: null, handoffNotice: null,
         };
         states.set(body, state);
       }
@@ -443,6 +466,51 @@ var LiteratureEvidencePane = (function () {
           state.helperOnline = false;
         }
         const projectKey = (project) => (project.libraryDir || "") + ":" + (project.slug || "");
+        const draftNewerThanWord = (project) => {
+          if (!(project && project.draft && project.draft.exists)) return false;
+          const draftMtime = Number(project.draft.mtimeMs);
+          if (!Number.isFinite(draftMtime) || draftMtime <= 0) return false;
+          if (!(project.docx && project.docx.exists)) return true;
+          const docxMtime = Number(project.docx.mtimeMs);
+          return !Number.isFinite(docxMtime) || draftMtime > docxMtime;
+        };
+        if (deps.client && typeof deps.client.refreshReview === "function" && state.helperOnline !== false && !state.refreshingKey) {
+          const stale = projects.find((project) => draftNewerThanWord(project));
+          if (stale) {
+            const token = projectKey(stale) + ":" + String(stale.draft.mtimeMs);
+            if (state.autoRefreshToken !== token) {
+              state.autoRefreshToken = token;
+              state.staleKey = projectKey(stale);
+              state.refreshingKey = projectKey(stale);
+              try {
+                await deps.client.refreshReview({
+                  slug: stale.slug,
+                  library_type: stale.libraryType,
+                  library_id: stale.libraryId,
+                });
+                projects = state.item && deps.artifacts && typeof deps.artifacts.listForItem === "function"
+                  ? await deps.artifacts.listForItem(state.item)
+                  : projects;
+                state.refreshOk = { key: projectKey(stale) };
+                state.staleKey = null;
+              }
+              catch (error) {
+                const code = error && error.code;
+                const raw = error && error.message ? String(error.message) : "";
+                const offline = code === "helper_down" || code === "unreachable"
+                  || (!code && /NetworkError when attempting to fetch resource/i.test(raw));
+                if (offline) state.helperOnline = false;
+                else state.refreshError = { key: projectKey(stale), message: raw || stringsFor(localeOf(Zotero)).helperNeeded };
+              }
+              finally {
+                state.refreshingKey = null;
+              }
+            }
+          }
+          else {
+            state.staleKey = null;
+          }
+        }
         const openArtifact = async (project, file, missing) => {
           const key = projectKey(project);
           state.openError = null;
@@ -476,6 +544,30 @@ var LiteratureEvidencePane = (function () {
           refreshError: state.refreshError,
           refreshOk: state.refreshOk,
           openError: state.openError,
+          staleKey: state.staleKey,
+          handoffNotice: state.handoffNotice,
+          onHandoff: async () => {
+            const strings = stringsFor(localeOf(Zotero));
+            try {
+              if (!deps.handoff || typeof deps.handoff.publish !== "function") {
+                throw new Error(strings.handoffFailed);
+              }
+              const payload = await deps.handoff.publish({ item: state.item, model, projects });
+              const text = typeof deps.handoff.formatText === "function"
+                ? deps.handoff.formatText(payload)
+                : JSON.stringify(payload);
+              if (typeof deps.copyText === "function") await deps.copyText(text);
+              else if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+              }
+              else throw new Error(strings.handoffFailed);
+              state.handoffNotice = strings.handoffCopied;
+            }
+            catch (error) {
+              state.handoffNotice = (error && error.message) || strings.handoffFailed;
+            }
+            await paint(body, state.doc, state.item);
+          },
           onOpenDraft: (project) => openArtifact(project, project.draft, stringsFor(localeOf(Zotero)).noDraft),
           onOpenWord: (project) => openArtifact(project, project.docx, stringsFor(localeOf(Zotero)).noWord),
           onOpenAudit: (project) => openArtifact(project, project.audit, stringsFor(localeOf(Zotero)).noAudit),

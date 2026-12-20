@@ -592,3 +592,94 @@ test("a XUL document with no head still shows Refresh and the empty state as HTM
   assert.equal(made.every((entry) => entry.namespaceURI === xhtml || entry.tag === "window"), true);
   registration.unregister();
 });
+
+test("Send to Literature copies the selected item context", async () => {
+  const pane = loadPane();
+  let section;
+  const copied = [];
+  const published = [];
+  const registration = pane.register({
+    Zotero: {
+      locale: "en-US",
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    rootURI: "jar:fake.xpi!/",
+    trail: { loadItem: async () => model(), fingerprint: async () => "cards" },
+    artifacts: {
+      listForItem: async () => [project()],
+      fingerprint: async () => "artifacts",
+      open: async () => ({ ok: true }),
+    },
+    handoff: {
+      async publish(input) {
+        published.push(input.item.key);
+        return { item_key: input.item.key, title: "Stable effect trial" };
+      },
+      formatText(payload) { return "item_key: " + payload.item_key; },
+    },
+    copyText: async (text) => { copied.push(text); },
+    client: { health: async () => ({ state: "ready" }) },
+    schedule() { return 1; },
+    cancel() {},
+    log() {},
+  });
+  const doc = createDocument();
+  const body = createElement("section");
+  const item = { key: "ABCD1234", isRegularItem: () => true };
+  section.onInit({ body, doc, item });
+  await section.onAsyncRender({ body, doc, item });
+  assert.equal(walkAll(body, ".send-literature").length, 1);
+  await walkAll(body, ".send-literature")[0].click();
+  assert.deepEqual(published, ["ABCD1234"]);
+  assert.deepEqual(copied, ["item_key: ABCD1234"]);
+  assert.match(flatText(body), /Copied Literature handoff/);
+  registration.unregister();
+});
+
+test("a newer draft automatically refreshes Word when the helper is online", async () => {
+  const pane = loadPane();
+  let section;
+  let refreshCalls = 0;
+  let projects = [project({
+    draft: { exists: true, path: "/data/reviews/user-0/alpha-review/draft.md", mtimeMs: 20 },
+    docx: { exists: true, path: "/data/reviews/user-0/alpha-review/exports/draft.vancouver.docx", mtimeMs: 10 },
+    audit: { exists: true, path: "/data/reviews/user-0/alpha-review/exports/draft.vancouver.docx.audit.md", mtimeMs: 10 },
+  })];
+  const registration = pane.register({
+    Zotero: {
+      locale: "en-US",
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    rootURI: "jar:fake.xpi!/",
+    trail: { loadItem: async () => model(), fingerprint: async () => "cards" },
+    artifacts: {
+      listForItem: async () => projects,
+      fingerprint: async () => JSON.stringify(projects),
+      open: async () => ({ ok: true }),
+    },
+    client: {
+      health: async () => ({ state: "ready" }),
+      refreshReview: async () => {
+        refreshCalls += 1;
+        projects = [project({
+          draft: { exists: true, path: "/data/reviews/user-0/alpha-review/draft.md", mtimeMs: 20 },
+          docx: { exists: true, path: "/data/reviews/user-0/alpha-review/exports/draft.vancouver.docx", mtimeMs: 30 },
+          audit: { exists: true, path: "/data/reviews/user-0/alpha-review/exports/draft.vancouver.docx.audit.md", mtimeMs: 30 },
+        })];
+        return { ok: true };
+      },
+    },
+    schedule() { return 1; },
+    cancel() {},
+    log() {},
+  });
+  const doc = createDocument();
+  const body = createElement("section");
+  const item = { key: "ABCD1234", isRegularItem: () => true };
+  section.onInit({ body, doc, item });
+  await section.onAsyncRender({ body, doc, item });
+  assert.equal(refreshCalls, 1);
+  assert.equal(walkAll(body, ".open-word")[0].disabled, false);
+  assert.match(flatText(body), /re-exported/);
+  registration.unregister();
+});
