@@ -25,6 +25,7 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 - Evidence sidebar **Send to Literature** still copies the item when the evidence directory is missing, including note cards from that empty state.
 - An in-flight Literature handoff no longer publishes mixed item data or shows the copied notice on a newly selected item.
 - Refresh Word on another review group stays disabled while a refresh is running, and a click during the post-render fingerprint read is queued.
+- Release packaging honors `--allow-published-feed` even when `--version` names the archive, and the plugin zip includes the logo files referenced by `.cursor-plugin/plugin.json`.
 
 ## [0.13.0] - 2026-12-20
 

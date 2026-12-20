@@ -116,6 +116,8 @@ for (const dir of ['.claude-plugin', '.codex-plugin', '.codebuddy-plugin', '.cur
 copyTree(join(repoRoot, 'skills'), join(pluginRoot, 'skills'), (name) => name === 'tests' || name === '__pycache__' || name.endsWith('.pyc'));
 copyTree(join(repoRoot, 'runtime', 'bundle'), join(pluginRoot, 'runtime', 'bundle'));
 copyTree(join(repoRoot, 'fulltext-runtime', 'bundle'), join(pluginRoot, 'fulltext-runtime', 'bundle'));
+// Cursor/Grok manifests declare logo paths relative to the plugin root.
+copyTree(join(repoRoot, 'assets'), join(pluginRoot, 'assets'));
 // Double-click setup for hosts whose sandbox cannot start a server or a browser. Each runs
 // the bundle with --setup. The .command needs its execute bit to open from Finder.
 for (const name of ['Setup XPOLAR.bat', 'Setup XPOLAR.command']) {
@@ -241,10 +243,11 @@ if (args.skipMcpb) {
 
 // A real release requires the feed hash to describe these exact bytes. The PR dry run
 // passes --allow-published-feed so an unreleased add-on build can be packaged without
-// rewriting the published update.json that Zotero reads from main. A tagged release
-// still requires the hash match even if that flag is present.
+// rewriting the published update.json that Zotero reads from main. --version only names
+// the archive; it does not by itself force the published hash to match unreleased bytes.
+// A tagged release still requires the hash match even if that flag is present.
 const xpiBytes = readFileSync(join(xpiDir, xpiName));
-const taggedRelease = Boolean(args.version) || String(process.env.GITHUB_REF || '').startsWith('refs/tags/v');
+const taggedRelease = String(process.env.GITHUB_REF || '').startsWith('refs/tags/v');
 const feedProblems = checkFeed({
   manifest: readJson('literature-metrics/manifest.json'),
   feed: readJson('literature-metrics/update.json'),

@@ -138,6 +138,11 @@ try {
     const agentPlugin = JSON.parse(readFileSync(join(pluginDir, 'plugin.json'), 'utf8'));
     if (cursorPlugin.mcpServers !== './mcp.json') throw new Error('.cursor-plugin/plugin.json must point mcpServers at ./mcp.json');
     if (agentPlugin.mcpServers !== './mcp.json') throw new Error('plugin.json must point mcpServers at ./mcp.json');
+    if (typeof cursorPlugin.logo === 'string' && cursorPlugin.logo) {
+      if (!existsSync(join(pluginDir, cursorPlugin.logo))) {
+        throw new Error(`.cursor-plugin/plugin.json logo ${cursorPlugin.logo} is not in the archive.`);
+      }
+    }
     const mcp = JSON.parse(readFileSync(join(pluginDir, 'mcp.json'), 'utf8'));
     for (const [name, server] of Object.entries(mcp.mcpServers)) {
       const entry = (server.args || []).find((arg) => typeof arg === 'string' && arg.endsWith('/bundle/index.mjs'));

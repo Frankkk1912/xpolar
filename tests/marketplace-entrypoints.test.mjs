@@ -57,4 +57,14 @@ test('release packaging copies Cursor/Grok manifests and the plugin MCP launcher
   assert.match(pack, /'mcp\.json'/);
   assert.match(pack, /'plugin\.json'/);
   assert.match(pack, /launch-plugin-mcp\.mjs/);
+  assert.match(pack, /copyTree\(join\(repoRoot, 'assets'\)/);
+  assert.equal(readJson('.cursor-plugin/plugin.json').logo, 'assets/logo.svg');
+  assert.equal(existsSync(new URL('../assets/logo.svg', import.meta.url)), true);
+});
+
+test('package-release treats --version as an archive name, not a tagged release', () => {
+  const pack = read('scripts/package-release.mjs');
+  assert.doesNotMatch(pack, /taggedRelease = Boolean\(args\.version\)/);
+  assert.match(pack, /args\.allowPublishedFeed && !taggedRelease/);
+  assert.match(pack, /GITHUB_REF \|\| ''\)\.startsWith\('refs\/tags\/v'\)/);
 });
