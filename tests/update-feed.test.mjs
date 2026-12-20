@@ -55,6 +55,17 @@ test("a link to a release newer than the one being built is refused", () => {
   assert.deepEqual(checkFeed({ manifest, feed, pluginVersion: "0.13.0" }), []);
 });
 
+test("the published 0.13.0 feed entry keeps the released XPI hash and link", () => {
+  const entry = newestEntry(feed);
+  if (!String(entry.update_link).includes("/v0.13.0/literature-metrics-0.13.0.xpi")) return;
+  assert.equal(entry.version, "0.13.0");
+  assert.equal(
+    entry.update_link,
+    "https://github.com/Frankkk1912/ai4s-literature-workbench/releases/download/v0.13.0/literature-metrics-0.13.0.xpi",
+  );
+  assert.equal(entry.update_hash, "sha256:bf18c2a561d9fd99aff51a5e61c4d560498f8f7c336f448ce606790167e23434");
+});
+
 test("the manifest's update_url is the published feed of this repository", () => {
   assert.equal(
     manifest.applications.zotero.update_url,

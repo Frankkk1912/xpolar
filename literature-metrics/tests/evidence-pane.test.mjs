@@ -683,3 +683,171 @@ test("a newer draft automatically refreshes Word when the helper is online", asy
   assert.match(flatText(body), /re-exported/);
   registration.unregister();
 });
+
+function staleProject(slug, draftMtime = 20, docxMtime = 10) {
+  return project({
+    slug,
+    draft: { exists: true, path: `/data/reviews/user-0/${slug}/draft.md`, mtimeMs: draftMtime },
+    docx: { exists: true, path: `/data/reviews/user-0/${slug}/exports/draft.vancouver.docx`, mtimeMs: docxMtime },
+    audit: { exists: true, path: `/data/reviews/user-0/${slug}/exports/draft.vancouver.docx.audit.md`, mtimeMs: docxMtime },
+  });
+}
+
+test("a failed automatic refresh clears the banner and retries on the next paint", async () => {
+  const pane = loadPane();
+  let section;
+  let refreshCalls = 0;
+  let projects = [staleProject("alpha-review")];
+  const registration = pane.register({
+    Zotero: {
+      locale: "en-US",
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    rootURI: "jar:fake.xpi!/",
+    trail: { loadItem: async () => model(), fingerprint: async () => "cards" },
+    artifacts: {
+      listForItem: async () => projects,
+      fingerprint: async () => JSON.stringify(projects),
+      open: async () => ({ ok: true }),
+    },
+    client: {
+      health: async () => ({ state: "ready" }),
+      refreshReview: async () => {
+        refreshCalls += 1;
+        if (refreshCalls === 1) throw new Error("export failed");
+        projects = [staleProject("alpha-review", 20, 30)];
+        return { ok: true };
+      },
+    },
+    schedule() { return 1; },
+    cancel() {},
+    log() {},
+  });
+  const doc = createDocument();
+  const body = createElement("section");
+  const item = { key: "ABCD1234", isRegularItem: () => true };
+  section.onInit({ body, doc, item });
+  await section.onAsyncRender({ body, doc, item });
+  assert.equal(refreshCalls, 1);
+  assert.match(flatText(body), /export failed/);
+  assert.equal(flatText(body).includes("Refreshing the export"), false);
+  await walkAll(body, ".refresh")[0].click();
+  assert.equal(refreshCalls, 2);
+  assert.match(flatText(body), /re-exported/);
+  assert.equal(flatText(body).includes("export failed"), false);
+  registration.unregister();
+});
+
+test("a failed automatic refresh still updates later stale projects", async () => {
+  const pane = loadPane();
+  let section;
+  const refreshed = [];
+  let projects = [staleProject("alpha-review"), staleProject("beta-review")];
+  const registration = pane.register({
+    Zotero: {
+      locale: "en-US",
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    rootURI: "jar:fake.xpi!/",
+    trail: { loadItem: async () => model(), fingerprint: async () => "cards" },
+    artifacts: {
+      listForItem: async () => projects,
+      fingerprint: async () => JSON.stringify(projects),
+      open: async () => ({ ok: true }),
+    },
+    client: {
+      health: async () => ({ state: "ready" }),
+      refreshReview: async ({ slug }) => {
+        refreshed.push(slug);
+        if (slug === "alpha-review") throw new Error("alpha export failed");
+        projects = [staleProject("alpha-review"), staleProject("beta-review", 20, 30)];
+        return { ok: true };
+      },
+    },
+    schedule() { return 1; },
+    cancel() {},
+    log() {},
+  });
+  const doc = createDocument();
+  const body = createElement("section");
+  const item = { key: "ABCD1234", isRegularItem: () => true };
+  section.onInit({ body, doc, item });
+  await section.onAsyncRender({ body, doc, item });
+  assert.deepEqual(refreshed, ["alpha-review", "beta-review"]);
+  assert.match(flatText(body), /alpha export failed/);
+  registration.unregister();
+});
+
+test("Send to Literature refuses to publish when evidence or reviews failed to load", async () => {
+  const pane = loadPane();
+  let section;
+  const published = [];
+  const registration = pane.register({
+    Zotero: {
+      locale: "en-US",
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    rootURI: "jar:fake.xpi!/",
+    trail: { loadItem: async () => { throw new Error("disk exploded"); }, fingerprint: async () => "cards" },
+    artifacts: {
+      listForItem: async () => [project()],
+      fingerprint: async () => "artifacts",
+      open: async () => ({ ok: true }),
+    },
+    handoff: {
+      async publish() { published.push("published"); return { item_key: "ABCD1234" }; },
+      formatText() { return "item_key: ABCD1234"; },
+    },
+    copyText: async () => {},
+    schedule() { return 1; },
+    cancel() {},
+    log() {},
+  });
+  const doc = createDocument();
+  const body = createElement("section");
+  const item = { key: "ABCD1234", isRegularItem: () => true };
+  section.onInit({ body, doc, item });
+  await section.onAsyncRender({ body, doc, item });
+  await walkAll(body, ".send-literature")[0].click();
+  assert.deepEqual(published, []);
+  assert.match(flatText(body), /could not be read/);
+  registration.unregister();
+});
+
+test("the handoff notice is cleared when the selected item changes", async () => {
+  const pane = loadPane();
+  let section;
+  const registration = pane.register({
+    Zotero: {
+      locale: "en-US",
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    rootURI: "jar:fake.xpi!/",
+    trail: { loadItem: async () => model(), fingerprint: async () => "cards" },
+    artifacts: {
+      listForItem: async () => [project()],
+      fingerprint: async () => "artifacts",
+      open: async () => ({ ok: true }),
+    },
+    handoff: {
+      async publish(input) { return { item_key: input.item.key }; },
+      formatText(payload) { return "item_key: " + payload.item_key; },
+    },
+    copyText: async () => {},
+    schedule() { return 1; },
+    cancel() {},
+    log() {},
+  });
+  const doc = createDocument();
+  const body = createElement("section");
+  const first = { key: "ABCD1234", isRegularItem: () => true };
+  const second = { key: "EFGH5678", isRegularItem: () => true };
+  section.onInit({ body, doc, item: first });
+  await section.onAsyncRender({ body, doc, item: first });
+  await walkAll(body, ".send-literature")[0].click();
+  assert.match(flatText(body), /Copied Literature handoff/);
+  section.onItemChange({ body, doc, item: second, setEnabled() {} });
+  await section.onAsyncRender({ body, doc, item: second });
+  assert.equal(flatText(body).includes("Copied Literature handoff"), false);
+  registration.unregister();
+});

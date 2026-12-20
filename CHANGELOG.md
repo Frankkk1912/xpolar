@@ -21,6 +21,7 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 ### Fixed
 
 - Marketplace plugin installs no longer depend on missing `runtime/dist/index.js` or `fulltext-runtime/dist/index.js` entries. CI fails if a host manifest points at those dist paths.
+- The published Zotero add-on feed keeps the released 0.13.0 `update_hash`. Pull-request packaging builds the XPI without rewriting that entry.
 
 ## [0.13.0] - 2026-12-20
 

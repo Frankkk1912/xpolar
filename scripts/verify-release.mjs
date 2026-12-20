@@ -104,10 +104,11 @@ try {
       throw new Error('literature-metrics.xpi is not the same file as the versioned add-on.');
     }
     const { checkFeed } = await import(pathToFileURL(join(repoRoot, 'literature-metrics', 'scripts', 'update-feed.mjs')).href);
+    const taggedRelease = String(process.env.GITHUB_REF || '').startsWith('refs/tags/v');
     const problems = checkFeed({
       manifest: JSON.parse(readFileSync(join(repoRoot, 'literature-metrics', 'manifest.json'), 'utf8')),
       feed: JSON.parse(readFileSync(join(repoRoot, 'literature-metrics', 'update.json'), 'utf8')),
-      xpiBytes: allowPublishedFeed ? undefined : bytes,
+      xpiBytes: allowPublishedFeed && !taggedRelease ? undefined : bytes,
     });
     if (problems.length > 0) throw new Error(problems.join(' '));
   });

@@ -72,6 +72,7 @@ var LiteratureEvidencePane = (function () {
       sendLiterature: "Send to Literature",
       handoffCopied: "Copied Literature handoff. Paste it into the Literature bot.",
       handoffFailed: "The Literature handoff could not be copied.",
+      handoffIncomplete: "Evidence or review files could not be read, so the Literature handoff was not copied.",
     },
     zh: {
       loading: "正在读取证据…",
@@ -117,6 +118,7 @@ var LiteratureEvidencePane = (function () {
       sendLiterature: "发给文献助手",
       handoffCopied: "已复制文献交接内容。请粘贴给文献助手。",
       handoffFailed: "无法复制文献交接内容。",
+      handoffIncomplete: "证据或综述文件读不出来，所以没有复制文献交接内容。",
     },
   };
 
@@ -437,13 +439,17 @@ var LiteratureEvidencePane = (function () {
       const fallback = { status: "unavailable", unavailableReason: "unreadable", source: "none", cards: [], warnings: [] };
       try {
         let model = fallback;
+        let evidenceReadable = true;
         try {
           model = state.item && deps.trail ? await deps.trail.loadItem(state.item) : { status: "empty", cards: [], warnings: [] };
         }
         catch (error) {
           log(error && error.message ? error.message : error);
+          evidenceReadable = false;
         }
+        if (!model || model.status === "unavailable") evidenceReadable = false;
         let projects = [];
+        let projectsReadable = true;
         try {
           projects = state.item && deps.artifacts && typeof deps.artifacts.listForItem === "function"
             ? await deps.artifacts.listForItem(state.item)
@@ -452,6 +458,7 @@ var LiteratureEvidencePane = (function () {
         catch (error) {
           log(error && error.message ? error.message : error);
           projects = [];
+          projectsReadable = false;
         }
         if (deps.client && typeof deps.client.health === "function") {
           try {
@@ -475,40 +482,51 @@ var LiteratureEvidencePane = (function () {
           return !Number.isFinite(docxMtime) || draftMtime > docxMtime;
         };
         if (deps.client && typeof deps.client.refreshReview === "function" && state.helperOnline !== false && !state.refreshingKey) {
-          const stale = projects.find((project) => draftNewerThanWord(project));
-          if (stale) {
+          const attempted = new Set();
+          let stale = projects.find((project) => draftNewerThanWord(project));
+          if (!stale) state.staleKey = null;
+          while (stale && state.helperOnline !== false) {
             const token = projectKey(stale) + ":" + String(stale.draft.mtimeMs);
-            if (state.autoRefreshToken !== token) {
+            if (attempted.has(token) || state.autoRefreshToken === token) break;
+            attempted.add(token);
+            state.staleKey = projectKey(stale);
+            state.refreshingKey = projectKey(stale);
+            replaceChildren(body, render(state.doc, model, localeOf(Zotero), {
+              onRefresh: () => paint(body, state.doc, state.item),
+              projects,
+              helperOnline: state.helperOnline,
+              refreshingKey: state.refreshingKey,
+              refreshError: state.refreshError,
+              refreshOk: state.refreshOk,
+              staleKey: state.staleKey,
+              handoffNotice: state.handoffNotice,
+            }));
+            try {
+              await deps.client.refreshReview({
+                slug: stale.slug,
+                library_type: stale.libraryType,
+                library_id: stale.libraryId,
+              });
+              projects = state.item && deps.artifacts && typeof deps.artifacts.listForItem === "function"
+                ? await deps.artifacts.listForItem(state.item)
+                : projects;
+              state.refreshOk = { key: projectKey(stale) };
+              if (state.refreshError && state.refreshError.key === projectKey(stale)) state.refreshError = null;
               state.autoRefreshToken = token;
-              state.staleKey = projectKey(stale);
-              state.refreshingKey = projectKey(stale);
-              try {
-                await deps.client.refreshReview({
-                  slug: stale.slug,
-                  library_type: stale.libraryType,
-                  library_id: stale.libraryId,
-                });
-                projects = state.item && deps.artifacts && typeof deps.artifacts.listForItem === "function"
-                  ? await deps.artifacts.listForItem(state.item)
-                  : projects;
-                state.refreshOk = { key: projectKey(stale) };
-                state.staleKey = null;
-              }
-              catch (error) {
-                const code = error && error.code;
-                const raw = error && error.message ? String(error.message) : "";
-                const offline = code === "helper_down" || code === "unreachable"
-                  || (!code && /NetworkError when attempting to fetch resource/i.test(raw));
-                if (offline) state.helperOnline = false;
-                else state.refreshError = { key: projectKey(stale), message: raw || stringsFor(localeOf(Zotero)).helperNeeded };
-              }
-              finally {
-                state.refreshingKey = null;
-              }
             }
-          }
-          else {
-            state.staleKey = null;
+            catch (error) {
+              const code = error && error.code;
+              const raw = error && error.message ? String(error.message) : "";
+              const offline = code === "helper_down" || code === "unreachable"
+                || (!code && /NetworkError when attempting to fetch resource/i.test(raw));
+              if (offline) state.helperOnline = false;
+              else state.refreshError = { key: projectKey(stale), message: raw || stringsFor(localeOf(Zotero)).helperNeeded };
+            }
+            finally {
+              state.refreshingKey = null;
+              state.staleKey = null;
+            }
+            stale = state.helperOnline === false ? null : projects.find((project) => draftNewerThanWord(project) && !attempted.has(projectKey(project) + ":" + String(project.draft.mtimeMs)));
           }
         }
         const openArtifact = async (project, file, missing) => {
@@ -552,6 +570,9 @@ var LiteratureEvidencePane = (function () {
               if (!deps.handoff || typeof deps.handoff.publish !== "function") {
                 throw new Error(strings.handoffFailed);
               }
+              if (!evidenceReadable || !projectsReadable) {
+                throw new Error(strings.handoffIncomplete);
+              }
               const payload = await deps.handoff.publish({ item: state.item, model, projects });
               const text = typeof deps.handoff.formatText === "function"
                 ? deps.handoff.formatText(payload)
@@ -574,6 +595,7 @@ var LiteratureEvidencePane = (function () {
           onRefreshWord: async (project) => {
             const key = projectKey(project);
             const strings = stringsFor(localeOf(Zotero));
+            if (state.refreshingKey || state.painting) return;
             if (!deps.client || typeof deps.client.refreshReview !== "function" || state.helperOnline === false) {
               state.refreshError = { key, message: strings.helperNeeded };
               await paint(body, state.doc, state.item);
@@ -667,7 +689,18 @@ var LiteratureEvidencePane = (function () {
               token = trailToken + "||" + artifactToken;
             }
             catch { return; }
-            if (token !== state.token) await paint(props.body, state.doc, state.item);
+            if (token !== state.token) {
+              await paint(props.body, state.doc, state.item);
+              return;
+            }
+            if (state.helperOnline === false && deps.client && typeof deps.client.health === "function") {
+              try {
+                const health = await deps.client.health();
+                const online = !!(health && health.state !== "helper_down" && health.state !== "unreachable" && health.state !== "unauthorized");
+                if (online) await paint(props.body, state.doc, state.item);
+              }
+              catch { /* keep waiting for the helper */ }
+            }
           }, POLL_MS);
         },
         onDestroy(props) {
@@ -679,7 +712,16 @@ var LiteratureEvidencePane = (function () {
           const enabled = !!(props.item && typeof props.item.isRegularItem === "function" && props.item.isRegularItem());
           if (typeof props.setEnabled === "function") props.setEnabled(enabled);
           const state = stateFor(props.body);
-          state.item = enabled ? props.item : null;
+          const nextItem = enabled ? props.item : null;
+          if (!state.item || !nextItem || state.item.key !== nextItem.key) {
+            state.handoffNotice = null;
+            state.refreshError = null;
+            state.refreshOk = null;
+            state.openError = null;
+            state.staleKey = null;
+            state.autoRefreshToken = null;
+          }
+          state.item = nextItem;
           state.doc = props.doc || state.doc;
           return enabled;
         },

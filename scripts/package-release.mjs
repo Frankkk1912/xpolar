@@ -241,12 +241,14 @@ if (args.skipMcpb) {
 
 // A real release requires the feed hash to describe these exact bytes. The PR dry run
 // passes --allow-published-feed so an unreleased add-on build can be packaged without
-// rewriting the published update.json that Zotero reads from main.
+// rewriting the published update.json that Zotero reads from main. A tagged release
+// still requires the hash match even if that flag is present.
 const xpiBytes = readFileSync(join(xpiDir, xpiName));
+const taggedRelease = Boolean(args.version) || String(process.env.GITHUB_REF || '').startsWith('refs/tags/v');
 const feedProblems = checkFeed({
   manifest: readJson('literature-metrics/manifest.json'),
   feed: readJson('literature-metrics/update.json'),
-  xpiBytes: args.allowPublishedFeed ? undefined : xpiBytes,
+  xpiBytes: args.allowPublishedFeed && !taggedRelease ? undefined : xpiBytes,
   pluginVersion: version,
 });
 if (feedProblems.length > 0) fail(`literature-metrics/update.json is out of step with the add-on:\n- ${feedProblems.join('\n- ')}`);
