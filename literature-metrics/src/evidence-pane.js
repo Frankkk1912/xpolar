@@ -229,6 +229,19 @@ var LiteratureEvidencePane = (function () {
     return (model.warnings || []).some((code) => codes.has(code));
   }
 
+  function evidenceReadyForHandoff(model) {
+    if (!model) return false;
+    if (model.status !== "unavailable") return true;
+    // A missing data directory is the normal empty state, not a failed read.
+    return model.unavailableReason === "missing";
+  }
+
+  function sameItem(left, right) {
+    const leftKey = left && left.key;
+    const rightKey = right && right.key;
+    return leftKey === rightKey;
+  }
+
   function actionButton(doc, className, label, disabled) {
     const button = element(doc, "button", "review-action " + className, label);
     if (typeof button.setAttribute === "function") {
@@ -254,7 +267,9 @@ var LiteratureEvidencePane = (function () {
       }
       group.appendChild(element(doc, "p", "review-slug", project.slug || ""));
       const actions = element(doc, "div", "review-actions");
-      const refreshing = handlers && handlers.refreshingKey === ((project.libraryDir || "") + ":" + (project.slug || ""));
+      const projectKey = (project.libraryDir || "") + ":" + (project.slug || "");
+      const refreshing = handlers && handlers.refreshingKey === projectKey;
+      const refreshBusy = !!(handlers && handlers.refreshingKey);
       const draftBtn = actionButton(doc, "open-draft", strings.openDraft, !(project.draft && project.draft.exists));
       draftBtn.addEventListener("click", () => {
         if (handlers && typeof handlers.onOpenDraft === "function") return handlers.onOpenDraft(project);
@@ -275,7 +290,7 @@ var LiteratureEvidencePane = (function () {
         doc,
         "refresh-word",
         refreshing ? strings.refreshing : strings.refreshWord,
-        refreshing || (handlers && handlers.helperOnline === false) || !(project.draft && project.draft.exists),
+        refreshBusy || (handlers && handlers.helperOnline === false) || !(project.draft && project.draft.exists),
       );
       refreshBtn.addEventListener("click", () => {
         if (refreshBtn.disabled) return;
@@ -418,7 +433,7 @@ var LiteratureEvidencePane = (function () {
         state = {
           item: null, doc: null, token: null, timer: null, painting: false,
           refreshingKey: null, refreshError: null, refreshOk: null, openError: null, helperOnline: null,
-          autoRefreshToken: null, staleKey: null, handoffNotice: null,
+          autoRefreshToken: null, staleKey: null, handoffNotice: null, pendingRefresh: null,
         };
         states.set(body, state);
       }
@@ -447,7 +462,7 @@ var LiteratureEvidencePane = (function () {
           log(error && error.message ? error.message : error);
           evidenceReadable = false;
         }
-        if (!model || model.status === "unavailable") evidenceReadable = false;
+        if (!evidenceReadyForHandoff(model)) evidenceReadable = false;
         let projects = [];
         let projectsReadable = true;
         try {
@@ -566,6 +581,7 @@ var LiteratureEvidencePane = (function () {
           handoffNotice: state.handoffNotice,
           onHandoff: async () => {
             const strings = stringsFor(localeOf(Zotero));
+            const handoffItem = state.item;
             try {
               if (!deps.handoff || typeof deps.handoff.publish !== "function") {
                 throw new Error(strings.handoffFailed);
@@ -573,7 +589,7 @@ var LiteratureEvidencePane = (function () {
               if (!evidenceReadable || !projectsReadable) {
                 throw new Error(strings.handoffIncomplete);
               }
-              const payload = await deps.handoff.publish({ item: state.item, model, projects });
+              const payload = await deps.handoff.publish({ item: handoffItem, model, projects });
               const text = typeof deps.handoff.formatText === "function"
                 ? deps.handoff.formatText(payload)
                 : JSON.stringify(payload);
@@ -582,61 +598,20 @@ var LiteratureEvidencePane = (function () {
                 await navigator.clipboard.writeText(text);
               }
               else throw new Error(strings.handoffFailed);
+              if (!sameItem(state.item, handoffItem)) return;
               state.handoffNotice = strings.handoffCopied;
             }
             catch (error) {
+              if (!sameItem(state.item, handoffItem)) return;
               state.handoffNotice = (error && error.message) || strings.handoffFailed;
             }
+            if (!sameItem(state.item, handoffItem)) return;
             await paint(body, state.doc, state.item);
           },
           onOpenDraft: (project) => openArtifact(project, project.draft, stringsFor(localeOf(Zotero)).noDraft),
           onOpenWord: (project) => openArtifact(project, project.docx, stringsFor(localeOf(Zotero)).noWord),
           onOpenAudit: (project) => openArtifact(project, project.audit, stringsFor(localeOf(Zotero)).noAudit),
-          onRefreshWord: async (project) => {
-            const key = projectKey(project);
-            const strings = stringsFor(localeOf(Zotero));
-            if (state.refreshingKey || state.painting) return;
-            if (!deps.client || typeof deps.client.refreshReview !== "function" || state.helperOnline === false) {
-              state.refreshError = { key, message: strings.helperNeeded };
-              await paint(body, state.doc, state.item);
-              return;
-            }
-            state.refreshingKey = key;
-            state.refreshError = null;
-            state.refreshOk = null;
-            await paint(body, state.doc, state.item);
-            try {
-              await deps.client.refreshReview({
-                slug: project.slug,
-                library_type: project.libraryType,
-                library_id: project.libraryId,
-              });
-              state.refreshOk = { key };
-            }
-            catch (error) {
-              const code = error && error.code;
-              const raw = error && error.message ? String(error.message) : "";
-              // Client fetch failures are already helper_down/unreachable. A raw
-              // NetworkError is only treated as offline when the error has no code,
-              // so a helper export failure whose message mentions fetch stays visible.
-              const offline = code === "helper_down" || code === "unreachable"
-                || (!code && /NetworkError when attempting to fetch resource/i.test(raw));
-              if (offline) {
-                state.helperOnline = false;
-                state.refreshError = null;
-              }
-              else {
-                state.refreshError = {
-                  key,
-                  message: raw || strings.helperNeeded,
-                };
-              }
-            }
-            finally {
-              state.refreshingKey = null;
-            }
-            await paint(body, state.doc, state.item);
-          },
+          onRefreshWord: (project) => refreshWord(body, project),
         });
         replaceChildren(body, root);
         try {
@@ -663,7 +638,67 @@ var LiteratureEvidencePane = (function () {
           state.paintAgain = false;
           await paint(body, state.doc, state.item);
         }
+        else {
+          await flushPendingRefresh(body);
+        }
       }
+    }
+    async function refreshWord(body, project) {
+      const state = stateFor(body);
+      const key = (project && project.libraryDir || "") + ":" + (project && project.slug || "");
+      const strings = stringsFor(localeOf(Zotero));
+      if (state.refreshingKey === key) return;
+      if (state.refreshingKey || state.painting) {
+        state.pendingRefresh = project;
+        return;
+      }
+      if (!deps.client || typeof deps.client.refreshReview !== "function" || state.helperOnline === false) {
+        state.refreshError = { key, message: strings.helperNeeded };
+        await paint(body, state.doc, state.item);
+        return;
+      }
+      state.refreshingKey = key;
+      state.refreshError = null;
+      state.refreshOk = null;
+      await paint(body, state.doc, state.item);
+      try {
+        await deps.client.refreshReview({
+          slug: project.slug,
+          library_type: project.libraryType,
+          library_id: project.libraryId,
+        });
+        state.refreshOk = { key };
+      }
+      catch (error) {
+        const code = error && error.code;
+        const raw = error && error.message ? String(error.message) : "";
+        // Client fetch failures are already helper_down/unreachable. A raw
+        // NetworkError is only treated as offline when the error has no code,
+        // so a helper export failure whose message mentions fetch stays visible.
+        const offline = code === "helper_down" || code === "unreachable"
+          || (!code && /NetworkError when attempting to fetch resource/i.test(raw));
+        if (offline) {
+          state.helperOnline = false;
+          state.refreshError = null;
+        }
+        else {
+          state.refreshError = {
+            key,
+            message: raw || strings.helperNeeded,
+          };
+        }
+      }
+      finally {
+        state.refreshingKey = null;
+      }
+      await paint(body, state.doc, state.item);
+    }
+    async function flushPendingRefresh(body) {
+      const state = stateFor(body);
+      if (!state.pendingRefresh || state.painting || state.refreshingKey) return;
+      const project = state.pendingRefresh;
+      state.pendingRefresh = null;
+      await refreshWord(body, project);
     }
     let registeredID = false;
     try {
@@ -720,6 +755,7 @@ var LiteratureEvidencePane = (function () {
             state.openError = null;
             state.staleKey = null;
             state.autoRefreshToken = null;
+            state.pendingRefresh = null;
           }
           state.item = nextItem;
           state.doc = props.doc || state.doc;
