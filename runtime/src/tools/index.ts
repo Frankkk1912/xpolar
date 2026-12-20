@@ -55,7 +55,7 @@ import reviewPassages from './review-passages.js';
 import {
   reviewEvidenceAdd, reviewEvidenceList, reviewEvidenceRemove, reviewEvidenceUpdate,
 } from './review-evidence.js';
-import { reviewExport, reviewVerifyDraft } from './review-draft.js';
+import { reviewExport, reviewSaveDraft, reviewVerifyDraft } from './review-draft.js';
 import { reviewOutlineCheck } from './review-outline-check.js';
 import { zoteroApplyReviewNotes } from './apply-review-notes.js';
 import { zoteroApplyArtifactNote } from './apply-artifact-note.js';
@@ -131,6 +131,7 @@ export const tools: ToolDefinition[] = [
   reviewOutlineCheck,
   reviewVerifyDraft,
   reviewExport,
+  reviewSaveDraft,
   zoteroApplyReviewNotes,
   zoteroApplyArtifactNote,
   ...closeReadingTools,

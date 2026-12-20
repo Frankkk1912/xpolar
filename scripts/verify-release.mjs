@@ -8,7 +8,7 @@
 //      exit 0 (scripts/verify-launchers.mjs); the archive still leaves out the
 //      developer-only scripts/onboard.mjs and scripts/bootstrap.mjs
 //   4. the Zotero .mcpb, started as its manifest says with an unset optional key,
-//      lists the 46 workbench tools; the fulltext .mcpb starts from an unrelated cwd
+//      lists the 47 workbench tools; the fulltext .mcpb starts from an unrelated cwd
 //      and lists the exact six fulltext tools
 //
 //   node scripts/verify-release.mjs <release-dir> [--allow-published-feed]
@@ -104,10 +104,11 @@ try {
       throw new Error('literature-metrics.xpi is not the same file as the versioned add-on.');
     }
     const { checkFeed } = await import(pathToFileURL(join(repoRoot, 'literature-metrics', 'scripts', 'update-feed.mjs')).href);
+    const taggedRelease = String(process.env.GITHUB_REF || '').startsWith('refs/tags/v');
     const problems = checkFeed({
       manifest: JSON.parse(readFileSync(join(repoRoot, 'literature-metrics', 'manifest.json'), 'utf8')),
       feed: JSON.parse(readFileSync(join(repoRoot, 'literature-metrics', 'update.json'), 'utf8')),
-      xpiBytes: allowPublishedFeed ? undefined : bytes,
+      xpiBytes: allowPublishedFeed && !taggedRelease ? undefined : bytes,
     });
     if (problems.length > 0) throw new Error(problems.join(' '));
   });
@@ -127,6 +128,28 @@ try {
     }
     if (existsSync(join(pluginDir, 'database-browser-runtime'))) throw new Error('The archive must not include database-browser-runtime.');
     if (existsSync(join(pluginDir, 'dsh-plugin'))) throw new Error('The archive must not include dsh-plugin.');
+  });
+
+  await check('plugin archive carries Cursor/Grok manifests and the MCP launcher for committed bundles', () => {
+    for (const rel of ['mcp.json', 'plugin.json', '.cursor-plugin/plugin.json', 'scripts/launch-plugin-mcp.mjs']) {
+      if (!existsSync(join(pluginDir, rel))) throw new Error(`plugin archive is missing ${rel}`);
+    }
+    const cursorPlugin = JSON.parse(readFileSync(join(pluginDir, '.cursor-plugin', 'plugin.json'), 'utf8'));
+    const agentPlugin = JSON.parse(readFileSync(join(pluginDir, 'plugin.json'), 'utf8'));
+    if (cursorPlugin.mcpServers !== './mcp.json') throw new Error('.cursor-plugin/plugin.json must point mcpServers at ./mcp.json');
+    if (agentPlugin.mcpServers !== './mcp.json') throw new Error('plugin.json must point mcpServers at ./mcp.json');
+    if (typeof cursorPlugin.logo === 'string' && cursorPlugin.logo) {
+      if (!existsSync(join(pluginDir, cursorPlugin.logo))) {
+        throw new Error(`.cursor-plugin/plugin.json logo ${cursorPlugin.logo} is not in the archive.`);
+      }
+    }
+    const mcp = JSON.parse(readFileSync(join(pluginDir, 'mcp.json'), 'utf8'));
+    for (const [name, server] of Object.entries(mcp.mcpServers)) {
+      const entry = (server.args || []).find((arg) => typeof arg === 'string' && arg.endsWith('/bundle/index.mjs'));
+      if (!entry) throw new Error(`${name}: mcp.json does not launch a committed bundle.`);
+      if (!existsSync(join(pluginDir, entry))) throw new Error(`${name}: ${entry} is not in the archive.`);
+      if (JSON.stringify(server).includes('/dist/')) throw new Error(`${name}: mcp.json still points at dist/.`);
+    }
   });
 
   await check('Claude and CodeBuddy plugin MCP configs launch archive bundles from a scratch session', async () => {
@@ -222,7 +245,7 @@ try {
   process.stdout.write(`${launcherRun.stdout.trimEnd().replace(/^/gm, '  [archive] ')}\n`);
   report('plugin archive launchers run the bundle with --setup', launcherRun.status === 0, launcherRun.stderr || 'see the [archive] lines above');
 
-  await check('Zotero .mcpb starts as its manifest says and lists the 46 workbench tools', async () => {
+  await check('Zotero .mcpb starts as its manifest says and lists the 47 workbench tools', async () => {
     const mcpbDir = join(work, 'mcpb');
     extract(join(releaseDir, zoteroMcpbName), mcpbDir);
     const manifest = JSON.parse(readFileSync(join(mcpbDir, 'manifest.json'), 'utf8'));
@@ -261,7 +284,7 @@ try {
     try {
       await Promise.race([client.connect(transport), new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out after 60s.')), 60_000))]);
       const { tools } = await client.listTools();
-      if (tools.length !== 46) throw new Error(`Expected 46 tools, got ${tools.length}.`);
+      if (tools.length !== 47) throw new Error(`Expected 47 tools, got ${tools.length}.`);
       for (const name of ['review_outline_check', 'zotero_apply_review_notes', 'close_reading_prepare', 'zotero_apply_close_reading_notes']) {
         if (!tools.some((tool) => tool.name === name)) throw new Error(`Expected the Zotero package to expose ${name}.`);
       }

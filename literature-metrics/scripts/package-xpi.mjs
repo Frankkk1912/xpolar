@@ -64,13 +64,17 @@ if (!existsSync(output) || readFileSync(output).byteLength === 0) {
 
 // The committed feed describes the published release Zotero downloads from main.
 // Ordinary packaging checks the feed shape, not that a local unreleased XPI matches
-// that published hash. --update-feed rewrites the hash for the release being cut,
-// and --require-feed-hash demands that the committed hash already matches these bytes.
+// that published hash. --update-feed rewrites the hash for the release being cut.
+// --require-feed-hash and --require-hash-match demand that the committed hash already
+// matches these bytes. A tagged release build also requires that match.
 const feedPath = resolve(root, "update.json");
 const feed = JSON.parse(readFileSync(feedPath, "utf8"));
 const entry = newestEntry(feed);
 const updateFeed = process.argv.includes("--update-feed");
-const requireFeedHash = updateFeed || process.argv.includes("--require-feed-hash");
+const requireFeedHash = updateFeed
+  || process.argv.includes("--require-feed-hash")
+  || process.argv.includes("--require-hash-match")
+  || String(process.env.GITHUB_REF || "").startsWith("refs/tags/v");
 if (updateFeed && entry) {
   entry.update_hash = `sha256:${sha256Hex(archive)}`;
   writeFileSync(feedPath, `${JSON.stringify(feed, null, 2)}\n`);

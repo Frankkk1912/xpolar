@@ -52848,7 +52848,7 @@ var require_view = __commonJS({
     var dirname28 = path.dirname;
     var basename8 = path.basename;
     var extname3 = path.extname;
-    var join42 = path.join;
+    var join43 = path.join;
     var resolve9 = path.resolve;
     module.exports = View;
     function View(name, options) {
@@ -52910,12 +52910,12 @@ var require_view = __commonJS({
     };
     View.prototype.resolve = function resolve10(dir, file) {
       var ext = this.ext;
-      var path2 = join42(dir, file);
+      var path2 = join43(dir, file);
       var stat4 = tryStat(path2);
       if (stat4 && stat4.isFile()) {
         return path2;
       }
-      path2 = join42(dir, basename8(file, ext), "index" + ext);
+      path2 = join43(dir, basename8(file, ext), "index" + ext);
       stat4 = tryStat(path2);
       if (stat4 && stat4.isFile()) {
         return path2;
@@ -56740,7 +56740,7 @@ var require_send = __commonJS({
     var Stream2 = __require("stream");
     var util2 = __require("util");
     var extname3 = path.extname;
-    var join42 = path.join;
+    var join43 = path.join;
     var normalize4 = path.normalize;
     var resolve9 = path.resolve;
     var sep2 = path.sep;
@@ -56912,7 +56912,7 @@ var require_send = __commonJS({
           return res;
         }
         parts = path2.split(sep2);
-        path2 = normalize4(join42(root, path2));
+        path2 = normalize4(join43(root, path2));
       } else {
         if (UP_PATH_REGEXP.test(path2)) {
           debug('malicious path "%s"', path2);
@@ -57045,7 +57045,7 @@ var require_send = __commonJS({
           if (err14) return self2.onStatError(err14);
           return self2.error(404);
         }
-        var p = join42(path2, self2._index[i]);
+        var p = join43(path2, self2._index[i]);
         debug('stat "%s"', p);
         fs.stat(p, function(err15, stat4) {
           if (err15) return next(err15);
@@ -61213,7 +61213,7 @@ var init_pdf = __esm({
       var defineProperty = Object.defineProperty;
       var stringSlice = uncurryThis("".slice);
       var replace = uncurryThis("".replace);
-      var join42 = uncurryThis([].join);
+      var join43 = uncurryThis([].join);
       var CONFIGURABLE_LENGTH = DESCRIPTORS && !fails(function() {
         return defineProperty(function() {
         }, "length", { value: 8 }).length !== 8;
@@ -61240,7 +61240,7 @@ var init_pdf = __esm({
         }
         var state = enforceInternalState(value);
         if (!hasOwn(state, "source")) {
-          state.source = join42(TEMPLATE, typeof name == "string" ? name : "");
+          state.source = join43(TEMPLATE, typeof name == "string" ? name : "");
         }
         return value;
       };
@@ -63597,7 +63597,7 @@ var init_pdf = __esm({
       var charAt = uncurryThis("".charAt);
       var Uint8Array2 = globalThis2.Uint8Array;
       var $Array = globalThis2.Array;
-      var join42 = uncurryThis([].join);
+      var join43 = uncurryThis([].join);
       var INCORRECT_BEHAVIOR_OR_DOESNT_EXISTS = !Uint8Array2 || !Uint8Array2.prototype.toBase64 || !(function() {
         try {
           var target2 = new Uint8Array2();
@@ -63643,7 +63643,7 @@ var init_pdf = __esm({
               result[written++] = "=";
             }
           }
-          return join42(result, "");
+          return join43(result, "");
         }
       });
     });
@@ -63654,7 +63654,7 @@ var init_pdf = __esm({
       var anUint8Array = an_uint8_array_namespaceFn();
       var notDetached = array_buffer_not_detached_namespaceFn();
       var numberToString = uncurryThis(1.1.toString);
-      var join42 = uncurryThis([].join);
+      var join43 = uncurryThis([].join);
       var $Array = Array;
       var Uint8Array2 = globalThis2.Uint8Array;
       var INCORRECT_BEHAVIOR_OR_DOESNT_EXISTS = !Uint8Array2 || !Uint8Array2.prototype.toHex || !(function() {
@@ -63674,7 +63674,7 @@ var init_pdf = __esm({
             var hex = numberToString(this[i], 16);
             result[i] = hex.length === 1 ? "0" + hex : hex;
           }
-          return join42(result, "");
+          return join43(result, "");
         }
       });
     });
@@ -99797,7 +99797,7 @@ var init_pdf_worker = __esm({
       var defineProperty = Object.defineProperty;
       var stringSlice = uncurryThis("".slice);
       var replace = uncurryThis("".replace);
-      var join42 = uncurryThis([].join);
+      var join43 = uncurryThis([].join);
       var CONFIGURABLE_LENGTH = DESCRIPTORS && !fails(function() {
         return defineProperty(function() {
         }, "length", { value: 8 }).length !== 8;
@@ -99824,7 +99824,7 @@ var init_pdf_worker = __esm({
         }
         var state = enforceInternalState(value);
         if (!hasOwn(state, "source")) {
-          state.source = join42(TEMPLATE, typeof name == "string" ? name : "");
+          state.source = join43(TEMPLATE, typeof name == "string" ? name : "");
         }
         return value;
       };
@@ -101808,7 +101808,7 @@ var init_pdf_worker = __esm({
       var charAt = uncurryThis("".charAt);
       var Uint8Array2 = globalThis2.Uint8Array;
       var $Array = globalThis2.Array;
-      var join42 = uncurryThis([].join);
+      var join43 = uncurryThis([].join);
       var INCORRECT_BEHAVIOR_OR_DOESNT_EXISTS = !Uint8Array2 || !Uint8Array2.prototype.toBase64 || !(function() {
         try {
           var target2 = new Uint8Array2();
@@ -101854,7 +101854,7 @@ var init_pdf_worker = __esm({
               result[written++] = "=";
             }
           }
-          return join42(result, "");
+          return join43(result, "");
         }
       });
     });
@@ -101865,7 +101865,7 @@ var init_pdf_worker = __esm({
       var anUint8Array = an_uint8_array_namespaceFn2();
       var notDetached = array_buffer_not_detached_namespaceFn2();
       var numberToString = uncurryThis(1.1.toString);
-      var join42 = uncurryThis([].join);
+      var join43 = uncurryThis([].join);
       var $Array = Array;
       var Uint8Array2 = globalThis2.Uint8Array;
       var INCORRECT_BEHAVIOR_OR_DOESNT_EXISTS = !Uint8Array2 || !Uint8Array2.prototype.toHex || !(function() {
@@ -101885,7 +101885,7 @@ var init_pdf_worker = __esm({
             var hex = numberToString(this[i], 16);
             result[i] = hex.length === 1 ? "0" + hex : hex;
           }
-          return join42(result, "");
+          return join43(result, "");
         }
       });
     });
@@ -194927,7 +194927,7 @@ var SchemaService = class {
 };
 
 // src/server.ts
-import { join as join38 } from "node:path";
+import { join as join39 } from "node:path";
 
 // src/features/citation/styles.ts
 import { randomUUID } from "node:crypto";
@@ -199501,14 +199501,14 @@ function renderHiddenTools(hidden, lang) {
     names2.push(tool2.name);
     byReason.set(tool2.reason, names2);
   }
-  const join42 = (names2) => lang === "zh" ? names2.join("\u3001") : names2.join(", ");
+  const join43 = (names2) => lang === "zh" ? names2.join("\u3001") : names2.join(", ");
   const lines = [
     lang === "zh" ? `\u5F53\u524D\u9690\u85CF\u7684\u5DE5\u5177\uFF08${hidden.length}\uFF09` : `Tools hidden by the current setup (${hidden.length})`
   ];
   const workbenchNames = byReason.get("workbench_profile");
   if (workbenchNames) {
     lines.push(
-      lang === "zh" ? `  \u672A\u8FDB\u5165 workbench \u6863\u6848\uFF1A${join42(workbenchNames)}` : `  Not in the workbench profile: ${join42(workbenchNames)}`
+      lang === "zh" ? `  \u672A\u8FDB\u5165 workbench \u6863\u6848\uFF1A${join43(workbenchNames)}` : `  Not in the workbench profile: ${join43(workbenchNames)}`
     );
     lines.push(
       lang === "zh" ? "  \u5207\u6362\u65B9\u6CD5\uFF1A\u628A LITERATURE_ZOTERO_MCP_TOOL_PROFILE \u8BBE\u4E3A full\uFF08\u8FD9\u662F\u9ED8\u8BA4\u503C\uFF09\uFF0C\u7136\u540E\u91CD\u542F\u8FD9\u4E2A\u5E94\u7528\u3002" : "  To switch: set LITERATURE_ZOTERO_MCP_TOOL_PROFILE to full (the default), then restart this app."
@@ -199517,7 +199517,7 @@ function renderHiddenTools(hidden, lang) {
   const readOnlyNames = byReason.get("read_only");
   if (readOnlyNames) {
     lines.push(
-      lang === "zh" ? `  \u56E0\u53EA\u8BFB\u6A21\u5F0F\u9690\u85CF\uFF1A${join42(readOnlyNames)}` : `  Hidden by read-only mode: ${join42(readOnlyNames)}`
+      lang === "zh" ? `  \u56E0\u53EA\u8BFB\u6A21\u5F0F\u9690\u85CF\uFF1A${join43(readOnlyNames)}` : `  Hidden by read-only mode: ${join43(readOnlyNames)}`
     );
     lines.push(
       lang === "zh" ? "  \u5207\u6362\u65B9\u6CD5\uFF1A\u53D6\u6D88 ZOTEUS_READ_ONLY\uFF08\u6216\u8BBE\u4E3A false\uFF09\uFF0C\u7136\u540E\u91CD\u542F\u8FD9\u4E2A\u5E94\u7528\u3002" : "  To switch: unset ZOTEUS_READ_ONLY (or set it to false), then restart this app."
@@ -199526,7 +199526,7 @@ function renderHiddenTools(hidden, lang) {
   const remoteNames = byReason.get("remote_deployment");
   if (remoteNames) {
     lines.push(
-      lang === "zh" ? `  \u56E0\u8FDC\u7A0B\u90E8\u7F72\u9690\u85CF\uFF1A${join42(remoteNames)}` : `  Hidden because this is a remote deployment: ${join42(remoteNames)}`
+      lang === "zh" ? `  \u56E0\u8FDC\u7A0B\u90E8\u7F72\u9690\u85CF\uFF1A${join43(remoteNames)}` : `  Hidden because this is a remote deployment: ${join43(remoteNames)}`
     );
     lines.push(
       lang === "zh" ? "  \u539F\u56E0\uFF1A\u5B83\u4EEC\u64CD\u4F5C\u7684\u662F\u8FD0\u884C\u5DE5\u5177\u7684\u8FD9\u53F0\u7535\u8111\uFF08\u6253\u5F00\u672C\u673A\u8BBE\u7F6E\u9875\u3001\u4E0B\u8F7D\u68C0\u7D22\u8F85\u52A9\u5DE5\u5177\uFF09\uFF0C\u8FDC\u7A0B\u4F7F\u7528\u65F6\u4E0D\u9002\u7528\u3002" : "  Why: they act on the computer the tools run on (a local setup page, a local helper download), which a remote caller cannot reach."
@@ -211979,7 +211979,7 @@ var reviewEvidenceRemove = {
 };
 
 // src/tools/review-draft.ts
-import { basename as basename6, dirname as dirname26, isAbsolute as isAbsolute6, resolve as resolve6 } from "node:path";
+import { basename as basename6, dirname as dirname26, isAbsolute as isAbsolute6, join as join36, resolve as resolve6 } from "node:path";
 
 // src/features/review/render.ts
 import { basename as basename5, join as join35 } from "node:path";
@@ -213245,12 +213245,60 @@ var reviewExport = {
     return ok(result, `Exported ${result.citation_count} citation(s) to ${result.path}.`);
   }
 };
+var reviewSaveDraft = {
+  name: "review_save_draft",
+  title: "Save a review draft and refresh Word plus the audit table",
+  description: "Write draft.md in a managed review project and immediately export the Word .docx and companion .audit.md from that Markdown. Use this after drafting or revising so the Zotero Evidence sidebar Open Word action stays current without a manual Refresh Word click.",
+  inputSchema: {
+    ...reviewProjectArgs,
+    slug: reviewProjectArgs.slug.optional(),
+    project_dir: external_exports.string().refine(isAbsolute6, "Use an absolute review project directory.").optional().describe("Managed review project directory, as an alternative to slug and library."),
+    draft_text: external_exports.string().regex(/\S/u).describe("Markdown draft to save as draft.md and export."),
+    style: reviewCitationStyleSchema.optional().describe("CSL style ID, Zotero style URL (HTTP or HTTPS), or common alias. Defaults to project settings."),
+    locale: external_exports.enum(["zh-CN", "en-US"]).optional()
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  handler: async (args, ctx) => {
+    if (Boolean(args.slug) === Boolean(args.project_dir)) throw new Error("Provide either slug or project_dir.");
+    let directory;
+    if (args.slug) {
+      directory = projectDirectory({ ...args, slug: args.slug }, ctx);
+    } else {
+      if (args.library_type !== void 0 || args.library_id !== void 0) {
+        throw new Error("Use library selectors with slug.");
+      }
+      directory = resolve6(args.project_dir);
+      const parent = /^(user|group)-(\d+)$/u.exec(basename6(dirname26(directory)));
+      if (!parent) throw new Error("project_dir must be a managed review project directory.");
+      const library = reviewLibrarySchema.parse({ type: parent[1], id: Number(parent[2]) });
+      if (directory !== resolve6(reviewDirectory(ctx.config.dataDir, library, basename6(directory)))) {
+        throw new Error("project_dir must be a managed review project directory.");
+      }
+    }
+    await loadReviewProject(directory);
+    const draft = String(args.draft_text);
+    const draftPath = join36(directory, "draft.md");
+    const body = draft.endsWith("\n") ? draft : `${draft}
+`;
+    await withReviewWrite(directory, () => writeReviewFile(draftPath, body));
+    try {
+      const exported = await exportReviewDraft(directory, body, { format: "docx", style: args.style, locale: args.locale }, ctx);
+      return ok(
+        { draft_path: draftPath, ...exported },
+        `Saved draft.md and exported ${exported.citation_count} citation(s) to ${exported.path}.`
+      );
+    } catch (error2) {
+      const message = error2 instanceof Error ? error2.message : String(error2);
+      throw new Error(`Saved draft.md, but Word export failed: ${message}`);
+    }
+  }
+};
 
 // src/tools/review-outline-check.ts
 import { isAbsolute as isAbsolute7 } from "node:path";
 
 // src/features/review/outline.ts
-import { join as join36 } from "node:path";
+import { join as join37 } from "node:path";
 var outlineSchema = external_exports.object({
   schema_version: external_exports.literal("1.0").optional(),
   sections: external_exports.array(external_exports.object({
@@ -213375,7 +213423,7 @@ var ALL_SEVERITIES = { ...SEVERITY, ...STANDARD_SEVERITY };
 async function checkReviewOutline(directory, options = {}) {
   const { writing_mode } = options;
   const filename = options.outline_file ?? "outline.json";
-  const raw = options.outline_text ?? await readReviewFile(join36(directory, filename));
+  const raw = options.outline_text ?? await readReviewFile(join37(directory, filename));
   if (raw === void 0) throw new Error(`Outline file not found: ${filename}.`);
   const format = options.outline_text !== void 0 || /\.(?:md|markdown)$/iu.test(filename) ? "markdown" : "json";
   const sections = format === "json" ? jsonSections(raw, !!writing_mode) : markdownSections(raw, !!writing_mode);
@@ -213519,7 +213567,7 @@ var zoteroApplyReviewNotes = {
 // src/features/artifact-notes/apply.ts
 import { createHash as createHash21 } from "node:crypto";
 import { mkdir as mkdir21, writeFile as writeFile22 } from "node:fs/promises";
-import { join as join37 } from "node:path";
+import { join as join38 } from "node:path";
 var artifactPlanHashSchema = external_exports.string().regex(/^sha256:[0-9a-f]{64}$/u);
 var tagSuffixSchema = external_exports.string().trim().min(1).max(80).regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/u);
 var planSchema3 = external_exports.object({
@@ -213544,7 +213592,7 @@ function noteHtml2(title, html) {
 ${html}`;
 }
 async function planDir(dataDir) {
-  const directory = join37(dataDir, "artifact-notes");
+  const directory = join38(dataDir, "artifact-notes");
   await mkdir21(directory, { recursive: true });
   return directory;
 }
@@ -213571,7 +213619,7 @@ async function applyArtifactNote(ctx, library, args) {
   const plan = buildPlan(library, args);
   const plan_hash = hashPlan(plan);
   const directory = await planDir(ctx.config.dataDir);
-  const plan_path = join37(directory, `${plan_hash.slice(7)}.plan.json`);
+  const plan_path = join38(directory, `${plan_hash.slice(7)}.plan.json`);
   if (args.dry_run !== false) {
     await writeFile22(plan_path, `${JSON.stringify({ plan_hash, ...plan }, null, 2)}
 `, "utf8");
@@ -213967,6 +214015,7 @@ var tools = [
   reviewOutlineCheck,
   reviewVerifyDraft,
   reviewExport,
+  reviewSaveDraft,
   zoteroApplyReviewNotes,
   zoteroApplyArtifactNote,
   ...closeReadingTools
@@ -214024,6 +214073,7 @@ var WORKBENCH_TOOL_NAMES = /* @__PURE__ */ new Set([
   "review_outline_check",
   "review_verify_draft",
   "review_export",
+  "review_save_draft",
   "zotero_apply_review_notes",
   "zotero_apply_artifact_note",
   "close_reading_annotations",
@@ -214048,6 +214098,7 @@ var LOCAL_ONLY_TOOLS = /* @__PURE__ */ new Set([
   "review_outline_check",
   "review_verify_draft",
   "review_export",
+  "review_save_draft",
   "close_reading_annotations",
   "close_reading_prepare",
   "close_reading_text",
@@ -214088,10 +214139,10 @@ async function buildContext(config2, overrides = {}) {
   const capabilities = await probeCapabilities(config2, { web, local, logger });
   const router = new LibraryRouter({ config: config2, capabilities, web, local });
   const schema = new SchemaService({ web });
-  const styles2 = new StyleResolver({ cacheDir: join38(config2.dataDir, "csl-styles") });
+  const styles2 = new StyleResolver({ cacheDir: join39(config2.dataDir, "csl-styles") });
   const translation = new TranslationServerClient(config2.translationServerUrl, fetcher);
   const search = new SearchIndex({ embedder: createEmbeddingProvider(config2, logger), logger });
-  const searchIndexPath = join38(
+  const searchIndexPath = join39(
     config2.dataDir,
     overrides.zoteroUserId !== void 0 ? `search-index-${overrides.zoteroUserId}.json` : "search-index.json"
   );
@@ -217763,7 +217814,7 @@ async function startHttp(serverOrFactory, opts = {}) {
 
 // src/auth/router.ts
 var import_express11 = __toESM(require_express2(), 1);
-import { join as join39 } from "node:path";
+import { join as join40 } from "node:path";
 
 // node_modules/@modelcontextprotocol/sdk/dist/esm/server/auth/router.js
 var import_express10 = __toESM(require_express2(), 1);
@@ -219209,7 +219260,7 @@ async function buildOAuth(config2, hooks = {}) {
   let store;
   if (config2.oauth.store === "file") {
     if (!config2.oauth.tokenSecret) throw new Error("store=file requires ZOTEUS_OAUTH_TOKEN_SECRET");
-    store = await FileStore.open(join39(config2.dataDir, "oauth-store.json"), config2.oauth.tokenSecret);
+    store = await FileStore.open(join40(config2.dataDir, "oauth-store.json"), config2.oauth.tokenSecret);
   } else {
     store = new MemoryStore2();
   }
@@ -219384,7 +219435,7 @@ async function runSetupCli(options = {}) {
 
 // src/features/review/artifacts.ts
 import { lstat as lstat3, readdir as readdir4, readFile as readFile22, stat as stat3 } from "node:fs/promises";
-import { basename as basename7, isAbsolute as isAbsolute8, join as join40, relative as relative2, resolve as resolve7, sep } from "node:path";
+import { basename as basename7, isAbsolute as isAbsolute8, join as join41, relative as relative2, resolve as resolve7, sep } from "node:path";
 var REVIEW_ITEM_KEY = /^[A-Z0-9]{1,16}$/;
 var REVIEW_LIBRARY_DIR = /^(user|group)-(\d+)$/;
 var PREFERRED_DRAFTS = ["draft.md", "manuscript.md", "review.md"];
@@ -219508,7 +219559,7 @@ async function collectItemKeys(directory) {
     for (const key of project4.scope.item_keys) keys.add(key);
   } catch {
   }
-  const evidence = await readTextLimited(join40(directory, "evidence.jsonl"));
+  const evidence = await readTextLimited(join41(directory, "evidence.jsonl"));
   if (evidence) {
     for (const line of evidence.split("\n")) {
       if (!line.trim()) continue;
@@ -219521,7 +219572,7 @@ async function collectItemKeys(directory) {
       }
     }
   }
-  const corpus = await readTextLimited(join40(directory, "corpus.json"));
+  const corpus = await readTextLimited(join41(directory, "corpus.json"));
   if (corpus) {
     try {
       const parsed = JSON.parse(corpus);
@@ -219539,19 +219590,19 @@ async function itemAppears(directory, itemKey4) {
     if (project4.scope.item_keys.includes(itemKey4)) return true;
   } catch {
   }
-  const evidence = await readTextLimited(join40(directory, "evidence.jsonl"));
+  const evidence = await readTextLimited(join41(directory, "evidence.jsonl"));
   if (evidence && itemInJsonl(evidence, itemKey4)) return true;
   try {
     const stored = await readEvidence(directory);
     if (stored.cards.some((card) => isActiveEvidenceCard(card) && card.item_key === itemKey4)) return true;
   } catch {
   }
-  const corpus = await readTextLimited(join40(directory, "corpus.json"));
+  const corpus = await readTextLimited(join41(directory, "corpus.json"));
   return Boolean(corpus && itemInCorpus(corpus, itemKey4));
 }
 async function findDraftMarkdown(directory) {
   for (const name of PREFERRED_DRAFTS) {
-    const found = await fileInfo(join40(directory, name));
+    const found = await fileInfo(join41(directory, name));
     if (found.exists) return found;
   }
   const names = await listDir(directory);
@@ -219559,22 +219610,22 @@ async function findDraftMarkdown(directory) {
   for (const name of names) {
     if (!name.endsWith(".md") || name.endsWith(".audit.md")) continue;
     if (name.includes("..") || name.includes("/") || name.includes("\\")) continue;
-    const found = await fileInfo(join40(directory, name));
+    const found = await fileInfo(join41(directory, name));
     if (found.exists) candidates.push(found);
   }
   candidates.sort((left, right) => (right.mtime_ms ?? 0) - (left.mtime_ms ?? 0) || (left.name ?? "").localeCompare(right.name ?? "", "en"));
   return candidates[0] ?? emptyFile();
 }
 async function findLatestDocx(directory) {
-  const exportsDir = join40(directory, "exports");
+  const exportsDir = join41(directory, "exports");
   const names = [...await listDir(exportsDir), ...await listDir(directory)];
   const seen = /* @__PURE__ */ new Set();
   const candidates = [];
   for (const name of names) {
     if (!name.toLowerCase().endsWith(".docx")) continue;
     if (name.includes("..") || name.includes("/") || name.includes("\\")) continue;
-    const inExports = join40(exportsDir, name);
-    const inRoot = join40(directory, name);
+    const inExports = join41(exportsDir, name);
+    const inRoot = join41(directory, name);
     for (const path of [inExports, inRoot]) {
       if (seen.has(path)) continue;
       seen.add(path);
@@ -219591,12 +219642,12 @@ async function findAuditTable(directory, docx) {
     const companion = await fileInfo(`${docx.path}.audit.md`);
     if (companion.exists) return companion;
   }
-  const exportsDir = join40(directory, "exports");
+  const exportsDir = join41(directory, "exports");
   const names = await listDir(exportsDir);
   const candidates = [];
   for (const name of names) {
     if (!name.endsWith(".docx.audit.md")) continue;
-    const found = await fileInfo(join40(exportsDir, name));
+    const found = await fileInfo(join41(exportsDir, name));
     if (found.exists) candidates.push(found);
   }
   candidates.sort((left, right) => (right.mtime_ms ?? 0) - (left.mtime_ms ?? 0));
@@ -219622,7 +219673,7 @@ async function inspectReviewProject(directory, libraryDir) {
   };
 }
 async function libraryDirsFor(dataDir, library) {
-  const reviews = join40(dataDir, "reviews");
+  const reviews = join41(dataDir, "reviews");
   if (!insideRoot(dataDir, reviews)) {
     throw new ReviewArtifactError("invalid_path", "Review directory escaped the data directory.");
   }
@@ -219648,7 +219699,7 @@ async function listReviewArtifacts(query) {
   const library = libraryFromQuery(query);
   const projects = [];
   for (const libraryDir of await libraryDirsFor(dataDir, library)) {
-    const parent = join40(dataDir, "reviews", libraryDir);
+    const parent = join41(dataDir, "reviews", libraryDir);
     if (!insideRoot(dataDir, parent)) continue;
     const slugs = slug ? [slug] : (await listDir(parent)).filter((name) => {
       try {
@@ -219658,7 +219709,7 @@ async function listReviewArtifacts(query) {
       }
     });
     for (const projectSlug of slugs) {
-      const directory = join40(parent, projectSlug);
+      const directory = join41(parent, projectSlug);
       if (!insideRoot(dataDir, directory)) {
         throw new ReviewArtifactError("invalid_path", "Review project path escaped the data directory.");
       }
@@ -219816,7 +219867,7 @@ if (isDirectEntry() && isReviewCli()) {
 // src/features/plugin-channel/metrics-backfill-jobs.ts
 import { createHash as createHash24, randomUUID as randomUUID12 } from "node:crypto";
 import { lstat as lstat4, readFile as readFile23, readdir as readdir5, rename as rename18, writeFile as writeFile24 } from "node:fs/promises";
-import { join as join41, resolve as resolve8 } from "node:path";
+import { join as join42, resolve as resolve8 } from "node:path";
 var ID2 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 var HASH2 = /^[a-f0-9]{64}$/;
 var PLAN_HASH2 = /^sha256:[a-f0-9]{64}$/;
@@ -219832,7 +219883,7 @@ function backfillJobPlanHash(job) {
   ])).digest("hex");
 }
 function defaultBackfillReceiptPath(dataDir, jobId) {
-  return join41(resolve8(dataDir), "receipts", `metrics-backfill-${jobId}.json`);
+  return join42(resolve8(dataDir), "receipts", `metrics-backfill-${jobId}.json`);
 }
 function isApplyRequest(payload) {
   return payload.mode === "apply";
@@ -219877,13 +219928,13 @@ function validateBackfillJob(job, id) {
 }
 function createMetricsBackfillConsumer(options) {
   const dataDir = resolve8(options.dataDir ?? defaultDataDir());
-  const root = join41(dataDir, "plugin-jobs");
+  const root = join42(dataDir, "plugin-jobs");
   const intervalMs = options.intervalMs ?? 5e3;
   const now3 = options.now ?? (() => /* @__PURE__ */ new Date());
   let timer = null;
   let scanning = null;
   async function read(name) {
-    const path = join41(root, name);
+    const path = join42(root, name);
     try {
       const info3 = await lstat4(path);
       if (!info3.isFile() || info3.size > 4096) throw new Error("Unsafe plugin channel file.");
@@ -219894,7 +219945,7 @@ function createMetricsBackfillConsumer(options) {
     }
   }
   async function writeResult(result) {
-    const target2 = join41(root, `${result.job_id}.result.json`);
+    const target2 = join42(root, `${result.job_id}.result.json`);
     const temporary = `${target2}.${randomUUID12()}.tmp`;
     await writeFile24(temporary, JSON.stringify(result), { flag: "wx", mode: 384 });
     await rename18(temporary, target2);

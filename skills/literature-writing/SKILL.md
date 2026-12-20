@@ -28,6 +28,12 @@ matches or `literature-manager` to resolve keys. If neither a working collection
 nor saved search evidence is available, use `literature-research` to gather
 sources before writing. Never ask for a key in chat.
 
+When the user pastes a Zotero Evidence handoff, or says they copied or sent an
+item from the Zotero Evidence sidebar, use the `item_key`, DOI, PMID, citation,
+and evidence/review summary in that handoff. If they did not paste it, look for
+`literature-handoff/latest.json` under the workbench data directory and read
+that file. Do not invent keys.
+
 ## Overview
 Use this skill to write scientific prose from evidence cards in a local review
 project. Search and library handoffs help define the scope and audit the sources.
@@ -128,12 +134,21 @@ import, Agent Tags vs fulltext) live in `literature-research` and
 6. Cite substantive claims with `[@EC-…]` markers. Use `[@item:…]` for
    bibliographic references. Use verified evidence cards for findings,
    mechanisms, and other substantive claims.
-7. Run `review_verify_draft` with the same `writing_mode` when using the
+7. After every write or update of the review `draft.md`, call
+   `review_save_draft` with the same Markdown so `draft.md`, the Word
+   `.docx`, and the companion `.audit.md` stay in sync. If you wrote
+   `draft.md` another way, immediately call `review_export` with
+   `format: "docx"` and `draft_file: "draft.md"`. Do this even before the
+   final delivery checks, so the Zotero Evidence sidebar **Open Word**
+   action is current without a manual Refresh Word click. Keep the draft
+   if Word export fails, report the export error, and retry `review_export`.
+8. Run `review_verify_draft` with the same `writing_mode` when using the
    deliverable standard. Read each skeleton sentence with its quotes.
    Submit a verdict and rationale with its ID and both hashes in
    `apply_semantic`. Revise unsupported claims, address partial support, and
-   finish the pending verdicts before exporting.
-8. For a proposal background or introduction, run and report the
+   finish the pending verdicts before the final export. After each revision,
+   save the updated draft again with `review_save_draft`.
+9. For a proposal background or introduction, run and report the
    **交付前检查 / Pre-delivery checklist** in `references/writing-contract.md`.
    Call `review_export` in the requested format once the checks pass and
    include the bibliography audit. If the user requests Zotero evidence notes,

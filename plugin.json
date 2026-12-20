@@ -10,6 +10,7 @@
   "homepage": "https://github.com/Frankkk1912/xpolar",
   "repository": "https://github.com/Frankkk1912/xpolar",
   "license": "MIT",
+  "mcpServers": "./mcp.json",
   "keywords": [
     "literature",
     "zotero",

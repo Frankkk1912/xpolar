@@ -38,9 +38,11 @@ checks it against `update_hash` (a SHA-256 of the file).
 - Every release carries the add-on twice: `literature-metrics-<version>.xpi` and
   `literature-metrics.xpi` (the same bytes under a fixed name, which is what the
   `releases/latest/download/` link above relies on).
-- The release build refuses to run when `update.json` does not describe the add-on it is
+- The tagged release build refuses to run when `update.json` does not describe the add-on it is
   packaging: version, link, hash and Zotero range are all checked
-  (`literature-metrics/scripts/update-feed.mjs`; `npm run package` checks the hash too).
+  (`literature-metrics/scripts/update-feed.mjs`). Pull-request packaging still builds the XPI,
+  but it leaves the already-published feed hash in place until a new add-on version is released.
+  `npm run package -- --update-feed` rewrites the hash when preparing that release.
 - Copies installed **before 0.1.14 never update on their own.** They were built from a
   retired private repository and check its address, which no longer answers. Install the newest
   file once by hand; from then on Zotero checks this repository.
@@ -60,9 +62,11 @@ cd literature-metrics && npm ci && npm run check && npm run package
 This writes `literature-metrics/dist/literature-metrics-<version>.xpi` (it removes any older
 `.xpi` from `dist/` first). The archive is byte-for-byte reproducible and does not contain
 `update.json`. The committed feed describes the published release Zotero downloads from
-`main`. Do not rewrite `update_hash` for an unreleased add-on change: the hash must keep
-matching the released XPI. `npm run package` still builds and checks the archive, and the
-pull-request dry run packages it with `--allow-published-feed`.
+`main`. **Any change to a file in the add-on changes the hash.** Do not rewrite
+`update_hash` for an unreleased add-on change: the hash must keep matching the released
+XPI so Zotero can still verify the file already attached to the GitHub release.
+`npm run package` still builds and checks the archive, and the pull-request dry run
+packages it with `--allow-published-feed`.
 
 When you cut a release, raise the add-on version, point `update_link` at that release tag
 (`.../releases/download/v<plugin version>/literature-metrics-<add-on version>.xpi`), then run:

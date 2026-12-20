@@ -146,7 +146,14 @@ asks the local agent-chat helper to re-export Word and the audit table from
 the current Markdown with the existing runtime exporter. Refresh does not
 rewrite the draft and does not call a model. If the helper is offline, Open
 still works for files already on disk, and the section says Refresh needs the
-helper running.
+helper running. When `draft.md` is newer than the Word file and the helper is
+online, the section refreshes Word and the audit table automatically.
+
+**Send to Literature** copies the selected item key, citation, DOI/PMID,
+evidence-card summary, and review-draft status, and writes the same payload to
+`literature-handoff/latest.json` and `plugin-jobs/literature-handoff.json`
+under the workbench data directory. Paste the copied block into the Literature
+bot. The action does not change the Zotero library.
 
 Zotero 7 and later provide the item-pane section API. If a build does not, the
 section stays hidden and the columns keep working.

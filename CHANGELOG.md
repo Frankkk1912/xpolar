@@ -10,9 +10,22 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
 ### Added
 
+- `review_save_draft` writes review `draft.md` and immediately exports the Word `.docx` and companion `.audit.md`, so the Evidence sidebar Open Word action stays current after the Literature bot revises a draft.
+- Evidence sidebar **Send to Literature** copies the selected item key, citation, DOI/PMID, evidence summary, and review status, and writes the same payload under the workbench data directory for the Literature bot.
+
 ### Changed
 
+- Grok Build / Cursor plugin manifests point at root `mcp.json`, which launches the committed `runtime/bundle/index.mjs` and `fulltext-runtime/bundle/index.mjs` entries. Marketplace packaging now includes those manifests and `scripts/launch-plugin-mcp.mjs`.
+- When a review `draft.md` is newer than its Word export and the local helper is online, the Evidence sidebar refreshes Word and the audit table without a manual Refresh Word click.
+
 ### Fixed
+
+- Marketplace plugin installs no longer depend on missing `runtime/dist/index.js` or `fulltext-runtime/dist/index.js` entries. CI fails if a host manifest points at those dist paths.
+- The published Zotero add-on feed keeps the released 0.13.0 `update_hash`. Pull-request packaging builds the XPI without rewriting that entry.
+- Evidence sidebar **Send to Literature** still copies the item when the evidence directory is missing, including note cards from that empty state.
+- An in-flight Literature handoff no longer publishes mixed item data or shows the copied notice on a newly selected item.
+- Refresh Word on another review group stays disabled while a refresh is running, and a click during the post-render fingerprint read is queued.
+- Release packaging honors `--allow-published-feed` even when `--version` names the archive, and the plugin zip includes the logo files referenced by `.cursor-plugin/plugin.json`.
 
 ## [0.13.0] - 2026-12-20
 

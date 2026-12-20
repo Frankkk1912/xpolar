@@ -1,7 +1,7 @@
-import { basename, dirname, isAbsolute, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { BbtClient } from '../api/bbt-client.js';
-import { readReviewFile, reviewDirectory } from '../features/review/project.js';
+import { loadReviewProject, readReviewFile, reviewDirectory, withReviewWrite, writeReviewFile } from '../features/review/project.js';
 import { exportReviewDraft, REVIEW_EXPORT_FORMATS } from '../features/review/render.js';
 import { reviewCitationStyleSchema, reviewLibrarySchema } from '../features/review/schemas.js';
 import { semanticApplySchema, verifyReviewDraft } from '../features/review/verify.js';
@@ -79,5 +79,55 @@ export const reviewExport: ToolDefinition = {
     const bbt = args.format === 'pandoc' && ctx.local ? new BbtClient({ port: ctx.config.localPort }) : undefined;
     const result = await exportReviewDraft(directory, draft, { format: args.format, style: args.style, locale: args.locale }, { ...ctx, bbt });
     return ok(result, `Exported ${result.citation_count} citation(s) to ${result.path}.`);
+  },
+};
+
+export const reviewSaveDraft: ToolDefinition = {
+  name: 'review_save_draft',
+  title: 'Save a review draft and refresh Word plus the audit table',
+  description: 'Write draft.md in a managed review project and immediately export the Word .docx and companion .audit.md from that Markdown. Use this after drafting or revising so the Zotero Evidence sidebar Open Word action stays current without a manual Refresh Word click.',
+  inputSchema: {
+    ...reviewProjectArgs,
+    slug: reviewProjectArgs.slug.optional(),
+    project_dir: z.string().refine(isAbsolute, 'Use an absolute review project directory.').optional()
+      .describe('Managed review project directory, as an alternative to slug and library.'),
+    draft_text: z.string().regex(/\S/u).describe('Markdown draft to save as draft.md and export.'),
+    style: reviewCitationStyleSchema.optional()
+      .describe('CSL style ID, Zotero style URL (HTTP or HTTPS), or common alias. Defaults to project settings.'),
+    locale: z.enum(['zh-CN', 'en-US']).optional(),
+  },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  handler: async (args, ctx) => {
+    if (Boolean(args.slug) === Boolean(args.project_dir)) throw new Error('Provide either slug or project_dir.');
+    let directory: string;
+    if (args.slug) {
+      directory = projectDirectory({ ...args, slug: args.slug }, ctx);
+    } else {
+      if (args.library_type !== undefined || args.library_id !== undefined) {
+        throw new Error('Use library selectors with slug.');
+      }
+      directory = resolve(args.project_dir!);
+      const parent = /^(user|group)-(\d+)$/u.exec(basename(dirname(directory)));
+      if (!parent) throw new Error('project_dir must be a managed review project directory.');
+      const library = reviewLibrarySchema.parse({ type: parent[1], id: Number(parent[2]) });
+      if (directory !== resolve(reviewDirectory(ctx.config.dataDir, library, basename(directory)))) {
+        throw new Error('project_dir must be a managed review project directory.');
+      }
+    }
+    await loadReviewProject(directory);
+    const draft = String(args.draft_text);
+    const draftPath = join(directory, 'draft.md');
+    const body = draft.endsWith('\n') ? draft : `${draft}\n`;
+    await withReviewWrite(directory, () => writeReviewFile(draftPath, body));
+    try {
+      const exported = await exportReviewDraft(directory, body, { format: 'docx', style: args.style, locale: args.locale }, ctx);
+      return ok(
+        { draft_path: draftPath, ...exported },
+        `Saved draft.md and exported ${exported.citation_count} citation(s) to ${exported.path}.`,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Saved draft.md, but Word export failed: ${message}`);
+    }
   },
 };
