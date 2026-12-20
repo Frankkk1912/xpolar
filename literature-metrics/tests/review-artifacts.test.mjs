@@ -127,3 +127,89 @@ test("opens a local file through Zotero.File.pathToFile and falls back when laun
   assert.equal(second.method, "launch-url");
   assert.match(fallback[0], /^file:/);
 });
+
+test("on macOS, Open Word asks Microsoft Word to open a docx and leaves other files on the default launcher", async () => {
+  const artifacts = load();
+  const wordCalls = [];
+  const launched = [];
+  const components = {
+    classes: {
+      "@mozilla.org/file/local;1": {
+        createInstance() {
+          return { initWithPath() {}, exists() { return true; } };
+        },
+      },
+      "@mozilla.org/process/util;1": {
+        createInstance() {
+          return {
+            exitValue: 0,
+            init() {},
+            run(_blocking, args) { wordCalls.push(args); },
+          };
+        },
+      },
+    },
+    interfaces: { nsIFile: {}, nsIProcess: {} },
+  };
+  const zotero = {
+    isMac: true,
+    File: {
+      pathToFile(path) {
+        return { launch() { launched.push(path); } };
+      },
+    },
+  };
+  const docx = await artifacts.openPath("/data/reviews/user-0/alpha-review/exports/draft.vancouver.docx", {
+    Zotero: zotero,
+    Components: components,
+  });
+  assert.equal(docx.ok, true);
+  assert.equal(docx.method, "microsoft-word");
+  assert.deepEqual(native(wordCalls), [["-b", "com.microsoft.Word", "/data/reviews/user-0/alpha-review/exports/draft.vancouver.docx"]]);
+  assert.deepEqual(launched, []);
+
+  const draft = await artifacts.openPath("/data/reviews/user-0/alpha-review/draft.md", {
+    Zotero: zotero,
+    Components: components,
+  });
+  assert.equal(draft.method, "zotero-file");
+  assert.deepEqual(launched, ["/data/reviews/user-0/alpha-review/draft.md"]);
+  assert.equal(wordCalls.length, 1);
+});
+
+test("when Microsoft Word is unavailable, a docx falls back to the default launcher", async () => {
+  const artifacts = load();
+  const launched = [];
+  const result = await artifacts.openPath("/tmp/draft.vancouver.docx", {
+    Zotero: {
+      isMac: true,
+      File: {
+        pathToFile(path) {
+          return { launch() { launched.push(path); } };
+        },
+      },
+    },
+    Components: {
+      classes: {
+        "@mozilla.org/file/local;1": {
+          createInstance() {
+            return { initWithPath() {}, exists() { return true; } };
+          },
+        },
+        "@mozilla.org/process/util;1": {
+          createInstance() {
+            return {
+              exitValue: 1,
+              init() {},
+              run() {},
+            };
+          },
+        },
+      },
+      interfaces: { nsIFile: {}, nsIProcess: {} },
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.method, "zotero-file");
+  assert.deepEqual(launched, ["/tmp/draft.vancouver.docx"]);
+});

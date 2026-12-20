@@ -3,8 +3,9 @@
  *
  * Reads <dataDir>/reviews/<lib>-<id>/<slug>/ without writing. Opening uses
  * Zotero.File.pathToFile(...).launch() when that API exists, then nsIFile.launch
- * or Zotero.launchURL as a fallback. Refresh is not done here: the pane asks
- * the local helper.
+ * or Zotero.launchURL as a fallback. On macOS, a .docx opens in Microsoft Word
+ * when that app is installed, even if another app is the default .docx handler.
+ * Refresh is not done here: the pane asks the local helper.
  *
  * "var" so Services.scriptloader.loadSubScript attaches the export to the
  * caller's scope; assigning to globalThis would miss the scope and crash startup.
@@ -263,6 +264,31 @@ var LiteratureReviewArtifacts = (function () {
     }
   }
 
+  function launchDocxInMicrosoftWord(path, deps) {
+    const Zotero = deps && deps.Zotero;
+    const Components = deps && deps.Components;
+    if (!Zotero || !Zotero.isMac || typeof path !== "string" || !/\.docx$/i.test(path)) return false;
+    if (!Components || !Components.classes || !Components.interfaces) return false;
+    try {
+      const exe = Components.classes["@mozilla.org/file/local;1"].createInstance(Components.interfaces.nsIFile);
+      exe.initWithPath("/usr/bin/open");
+      if (typeof exe.exists === "function" && !exe.exists()) return false;
+      const process = Components.classes["@mozilla.org/process/util;1"].createInstance(Components.interfaces.nsIProcess);
+      process.init(exe);
+      process.run(true, ["-b", "com.microsoft.Word", path], 3);
+      return process.exitValue === 0;
+    }
+    catch (error) {
+      void error;
+      return false;
+    }
+  }
+
+  async function openPath(path, deps) {
+    if (launchDocxInMicrosoftWord(path, deps)) return { ok: true, method: "microsoft-word" };
+    return launchPath(path, deps);
+  }
+
   async function launchPath(path, deps) {
     if (typeof path !== "string" || !path) return { ok: false, reason: "missing" };
     const Zotero = deps && deps.Zotero;
@@ -378,7 +404,7 @@ var LiteratureReviewArtifacts = (function () {
         });
       },
       open(path) {
-        return launchPath(path, { Zotero, Components });
+        return openPath(path, { Zotero, Components });
       },
     });
   }
@@ -387,6 +413,7 @@ var LiteratureReviewArtifacts = (function () {
     create,
     createDesktop,
     launchPath,
+    openPath,
     safeSlug,
     inside,
   });

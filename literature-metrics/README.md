@@ -139,7 +139,7 @@ tooltip says so.
 
 When the current item appears in one or more review projects, the same section
 groups those projects by slug. Each group can **Open draft** (the Markdown
-file), **Open Word** (the latest `.docx`, disabled until one exists), and
+file), **Open Word** (the latest `.docx`, disabled until one exists; on macOS it opens in Microsoft Word when Word is installed), and
 **Open audit** (the companion `.audit.md`, disabled until that file exists).
 A missing Word file or audit table shows a not-yet-exported hint. **Refresh Word**
 asks the local agent-chat helper to re-export Word and the audit table from
