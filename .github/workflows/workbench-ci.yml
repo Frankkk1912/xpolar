@@ -67,6 +67,10 @@ jobs:
         working-directory: fulltext-runtime
         run: npm ci --no-audit --no-fund && npm run typecheck && npm test
 
+      - name: Agent chat helper install, typecheck, and test
+        working-directory: agent-chat
+        run: npm ci --no-audit --no-fund && npm run typecheck && npm test
+
       - name: Literature metrics install, test, check, and package
         working-directory: literature-metrics
         run: npm ci --no-audit --no-fund && npm test && npm run check && npm run package

@@ -10,6 +10,8 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
 ### Added
 
+- Local agent-chat helper (Slice 1): a loopback Node server that detects signed-in Claude Code and Codex CLIs, runs one read-only turn at a time against `ai4s-literature-zotero`, and returns ephemeral evidence-card answers. Codex uses a dedicated `CODEX_HOME` under the existing `literature-zotero-mcp` data directory. The Zotero item-pane chat UI is not in this change.
+
 ### Changed
 
 - Renamed to XPOLAR (eXplainable Platform Of Literature Analysis & Review). The repository is now `Frankkk1912/xpolar`; GitHub redirects the old `ai4s-literature-workbench` URLs, including release downloads and the Zotero add-on update feed. The plugin and marketplace are named `xpolar` (install with `xpolar@xpolar`), the release archive is `xpolar-<version>.zip`, the setup skill is `xpolar-setup`, and the launchers are `Setup XPOLAR.bat` / `Setup XPOLAR.command`. To move an existing install, remove the old `ai4s-literature-workbench` plugin and marketplace and install `xpolar`.

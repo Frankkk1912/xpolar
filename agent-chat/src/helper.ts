@@ -1,0 +1,74 @@
+import type { Server } from 'node:http';
+import { createClaudeAdapter } from './adapters/claude.js';
+import { createCodexAdapter } from './adapters/codex.js';
+import { ensurePrivateDir } from './fs-private.js';
+import { createHelperServer, listenLoopback } from './http-server.js';
+import { helperLog } from './log.js';
+import { createPairingToken, writePairingFile } from './pairing.js';
+import { agentChatDir, defaultDataDir } from './paths.js';
+import { discoverPluginRoot } from './plugin-root.js';
+import { readHelperSettings } from './settings.js';
+import { HELPER_VERSION } from './version.js';
+
+export interface StartedHelper {
+  port: number;
+  token: string;
+  dataDir: string;
+  server: Server;
+  close: () => Promise<void>;
+}
+
+export interface StartHelperOptions {
+  dataDir?: string;
+  pluginRoot?: string | null;
+  env?: NodeJS.ProcessEnv;
+  turnTimeoutMs?: number;
+  firstTokenTimeoutMs?: number;
+  claudePath?: string;
+  codexPath?: string;
+}
+
+export async function startHelper(options: StartHelperOptions = {}): Promise<StartedHelper> {
+  const env = options.env ?? process.env;
+  const dataDir = options.dataDir ?? defaultDataDir(env);
+  ensurePrivateDir(agentChatDir(dataDir));
+  const settings = readHelperSettings(dataDir);
+  const pluginRoot = options.pluginRoot === undefined ? discoverPluginRoot(env) : options.pluginRoot;
+  const token = createPairingToken();
+  const adapters = {
+    claude: createClaudeAdapter({
+      overridePath: options.claudePath ?? settings.claude_path ?? env.AGENT_CHAT_CLAUDE_PATH,
+      env,
+    }),
+    codex: createCodexAdapter({
+      dataDir,
+      pluginRoot: pluginRoot ?? '',
+      nodePath: process.execPath,
+      overridePath: options.codexPath ?? settings.codex_path ?? env.AGENT_CHAT_CODEX_PATH,
+      env,
+    }),
+  };
+  const server = createHelperServer({
+    dataDir,
+    token,
+    pluginRoot,
+    adapters,
+    turnTimeoutMs: options.turnTimeoutMs ?? Number(env.AGENT_CHAT_TURN_TIMEOUT_MS ?? 180_000),
+    firstTokenTimeoutMs: options.firstTokenTimeoutMs ?? Number(env.AGENT_CHAT_FIRST_TOKEN_TIMEOUT_MS ?? 60_000),
+  });
+  const port = await listenLoopback(server);
+  writePairingFile(dataDir, { port, token, pid: process.pid, helper_version: HELPER_VERSION });
+  helperLog(`listening on 127.0.0.1:${port}`, [token]);
+  return {
+    port,
+    token,
+    dataDir,
+    server,
+    close: () =>
+      new Promise((resolve, reject) => {
+        adapters.claude.cancel();
+        adapters.codex.cancel();
+        server.close((error) => (error ? reject(error) : resolve()));
+      }),
+  };
+}
