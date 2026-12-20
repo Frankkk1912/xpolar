@@ -20,6 +20,8 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
 ### Fixed
 
+- Zotero Ask pane: PDF Reader tabs now bind the parent regular item and the open PDF, including when Zotero passes the child attachment. Clicking Ask without a regular item shows an error instead of doing nothing. Background helper-health polls no longer rebuild the composer, and the helper caches CLI availability probes so Library and Reader panes do not spawn `claude`/`codex` checks on every poll. Explicit Refresh bypasses that cache.
+
 ## [0.11.0] - 2026-12-10
 
 Minor release since v0.10.0. The Zotero add-on (literature-metrics) moves to 0.11.0. The item pane gains a read-only Evidence section: each card shows the quote, page, whether support is full text or abstract only, and the verification status. Clicking a full-text card opens that PDF in Zotero Reader on the exact page; an approximate or missing page opens the PDF without jumping, and an abstract-only card stays in the pane. Attached full-text PDFs use a readable filename. Root `mcp.json` launches for both the Cursor marketplace (`${CURSOR_PLUGIN_ROOT}`) and Agent Plugins hosts (`${PLUGIN_ROOT}`). The documentation site is English-first, with Simplified Chinese on the language switch.
