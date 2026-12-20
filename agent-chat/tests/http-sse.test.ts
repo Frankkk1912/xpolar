@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startHelper, type StartedHelper } from '../src/helper.js';
 import { dedicatedCodexHome } from '../src/paths.js';
-import { authHeaders, fakeClaude, fakeCodex, readSse, repoRoot, tempDir } from './helpers.js';
+import { authHeaders, fakeAgent, fakeClaude, fakeCodex, fakeGemini, readSse, repoRoot, tempDir } from './helpers.js';
 
 const helpers: StartedHelper[] = [];
 
@@ -21,7 +21,9 @@ async function boot(env: NodeJS.ProcessEnv = {}, timeouts?: { turn?: number; fir
     pluginRoot: repoRoot,
     claudePath: fakeClaude,
     codexPath: fakeCodex,
-    env: { ...process.env, ...env, LITERATURE_ZOTERO_MCP_DATA_DIR: dataDir },
+    agentPath: fakeAgent,
+    geminiPath: fakeGemini,
+    env: { ...process.env, GEMINI_API_KEY: 'test-gemini-login', ...env, LITERATURE_ZOTERO_MCP_DATA_DIR: dataDir },
     turnTimeoutMs: timeouts?.turn ?? 8_000,
     firstTokenTimeoutMs: timeouts?.first ?? 4_000,
   });
@@ -29,7 +31,7 @@ async function boot(env: NodeJS.ProcessEnv = {}, timeouts?: { turn?: number; fir
   return helper;
 }
 
-function turnBody(agent: 'claude' | 'codex') {
+function turnBody(agent: 'claude' | 'codex' | 'agent' | 'gemini') {
   return {
     agent,
     item_key: 'ABCD1234',
@@ -51,7 +53,7 @@ describe('loopback helper HTTP/SSE', () => {
       agents: Array<{ id: string; cli_found: boolean; logged_in: boolean; version: string | null; path: string | null }>;
     };
     expect(body.mcp_ready).toBe(true);
-    expect(body.agents.map((agent) => agent.id)).toEqual(['claude', 'codex']);
+    expect(body.agents.map((agent) => agent.id)).toEqual(['claude', 'codex', 'agent', 'gemini']);
     expect(body.agents.every((agent) => agent.cli_found && agent.logged_in && agent.path && agent.version)).toBe(true);
     expect(JSON.stringify(body)).not.toContain(helper.token);
   });
@@ -71,7 +73,7 @@ describe('loopback helper HTTP/SSE', () => {
 
   it('streams a Claude turn and a Codex turn as structured answers', async () => {
     const helper = await boot({ FAKE_AUTH: 'in', FAKE_MODE: 'ok' });
-    for (const agent of ['claude', 'codex'] as const) {
+    for (const agent of ['claude', 'codex', 'agent', 'gemini'] as const) {
       const response = await fetch(`http://127.0.0.1:${helper.port}/v1/turns`, {
         method: 'POST',
         headers: authHeaders(helper.token),
@@ -181,7 +183,7 @@ describe('loopback helper HTTP/SSE', () => {
 
   it('rejects Claude and Codex web tools', async () => {
     const helper = await boot({ FAKE_AUTH: 'in', FAKE_MODE: 'web' });
-    for (const agent of ['claude', 'codex'] as const) {
+    for (const agent of ['claude', 'codex', 'agent', 'gemini'] as const) {
       const response = await fetch(`http://127.0.0.1:${helper.port}/v1/turns`, {
         method: 'POST',
         headers: authHeaders(helper.token),
@@ -211,6 +213,46 @@ describe('loopback helper HTTP/SSE', () => {
     expect(exec?.argv).toContain('read-only');
     expect(exec?.codexHome).toBe(dedicatedCodexHome(helper.dataDir));
     expect(exec?.codexHome?.includes('.codex')).toBe(false);
+  });
+
+  it('runs the agent CLI with a dedicated GROK_HOME and never ~/.grok', async () => {
+    const argvLog = join(tempDir('xpolar-agent-argv-'), 'agent.jsonl');
+    const helper = await boot({ FAKE_AUTH: 'in', FAKE_MODE: 'ok', FAKE_ARGV_LOG: argvLog });
+    const response = await fetch(`http://127.0.0.1:${helper.port}/v1/turns`, {
+      method: 'POST',
+      headers: authHeaders(helper.token),
+      body: JSON.stringify(turnBody('agent')),
+    });
+    await readSse(response);
+    const lines = readFileSync(argvLog, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { argv: string[]; grokHome: string | null });
+    const turn = lines.find((line) => line.argv.includes('-p'));
+    expect(turn?.argv).toContain('streaming-json');
+    expect(turn?.argv).toContain('--json-schema');
+    expect(turn?.grokHome).toBe(join(helper.dataDir, 'agent-chat', 'grok-home'));
+    expect(turn?.grokHome?.endsWith(`${join('.grok')}`)).toBe(false);
+  });
+
+  it('runs Gemini with GEMINI_CLI_HOME under the data dir and never ~/.gemini', async () => {
+    const argvLog = join(tempDir('xpolar-gemini-argv-'), 'gemini.jsonl');
+    const helper = await boot({ FAKE_AUTH: 'in', FAKE_MODE: 'ok', FAKE_ARGV_LOG: argvLog });
+    const response = await fetch(`http://127.0.0.1:${helper.port}/v1/turns`, {
+      method: 'POST',
+      headers: authHeaders(helper.token),
+      body: JSON.stringify(turnBody('gemini')),
+    });
+    await readSse(response);
+    const lines = readFileSync(argvLog, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { argv: string[]; geminiHome: string | null });
+    const turn = lines.find((line) => line.argv.includes('-p'));
+    expect(turn?.argv).toContain('stream-json');
+    expect(turn?.argv).toContain('--allowed-mcp-server-names');
+    expect(turn?.geminiHome).toBe(join(helper.dataDir, 'agent-chat', 'gemini-home'));
+    expect(turn?.geminiHome?.includes(`${join('.gemini')}`)).toBe(false);
   });
 
   it('does not fall through to the other CLI when the selected agent is signed out', async () => {

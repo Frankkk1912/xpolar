@@ -49,3 +49,34 @@ export function defaultCodexHome(home = homedir(), platform = process.platform):
   const platformPath = platform === 'win32' ? win32 : posix;
   return platformPath.join(home, '.codex');
 }
+
+export function dedicatedGrokHome(dataDir: string, platform = process.platform): string {
+  const platformPath = platform === 'win32' ? win32 : posix;
+  return platformPath.join(agentChatDir(dataDir, platform), 'grok-home');
+}
+
+export function defaultGrokHome(home = homedir(), platform = process.platform): string {
+  const platformPath = platform === 'win32' ? win32 : posix;
+  return platformPath.join(home, '.grok');
+}
+
+export function dedicatedCursorConfigDir(dataDir: string, platform = process.platform): string {
+  const platformPath = platform === 'win32' ? win32 : posix;
+  return platformPath.join(agentChatDir(dataDir, platform), 'cursor-config');
+}
+
+export function defaultCursorConfigDir(home = homedir(), platform = process.platform): string {
+  const platformPath = platform === 'win32' ? win32 : posix;
+  return platformPath.join(home, '.cursor');
+}
+
+/** Parent directory passed as GEMINI_CLI_HOME. Settings live in `<this>/.gemini/`. */
+export function dedicatedGeminiHome(dataDir: string, platform = process.platform): string {
+  const platformPath = platform === 'win32' ? win32 : posix;
+  return platformPath.join(agentChatDir(dataDir, platform), 'gemini-home');
+}
+
+export function defaultGeminiDir(home = homedir(), platform = process.platform): string {
+  const platformPath = platform === 'win32' ? win32 : posix;
+  return platformPath.join(home, '.gemini');
+}

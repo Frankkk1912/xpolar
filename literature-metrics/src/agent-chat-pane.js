@@ -33,11 +33,13 @@ var LiteratureAgentChatPane = (function () {
       helperUnreachable: "The chat helper pairing file was found, but 127.0.0.1 did not answer. Restart the helper, then refresh.",
       unauthorized: "The helper rejected this pairing token. Restart the helper so it can write a fresh pairing file, then refresh.",
       mcpMissing: "The helper is running, but the XPOLAR Zotero tools are not ready. Finish XPOLAR setup, then refresh.",
-      noCli: "No Claude Code or Codex CLI is available. Install and sign in to Claude Code or Codex, then refresh. This pane never asks for an API key.",
-      signedOut: "Claude Code and Codex were found, but neither is signed in. Sign in with the CLI, then refresh. This pane never asks for an API key.",
+      noCli: "No Claude Code, Codex, Grok Build, or Gemini CLI is available. Install and sign in to one of those CLIs, then refresh. This pane never asks for an API key.",
+      signedOut: "A supported CLI was found, but none is signed in. Sign in with the CLI, then refresh. This pane never asks for an API key.",
       ready: "Helper ready.",
       claude: "Claude Code",
       codex: "Codex",
+      agent: "Grok Build",
+      gemini: "Gemini CLI",
       missingCli: "not installed",
       signedOutCli: "installed, signed out",
       readyCli: "ready",
@@ -88,11 +90,13 @@ var LiteratureAgentChatPane = (function () {
       helperUnreachable: "已找到助手配对文件，但 127.0.0.1 没有响应。请重新启动助手后再刷新。",
       unauthorized: "助手拒绝了这次配对令牌。请重新启动助手以写入新的配对文件，然后再刷新。",
       mcpMissing: "助手已在运行，但 XPOLAR 的 Zotero 工具还没准备好。请先完成 XPOLAR 设置，再刷新。",
-      noCli: "没有可用的 Claude Code 或 Codex 命令行。请安装并登录 Claude Code 或 Codex，再刷新。这里不会要求填写 API 密钥。",
-      signedOut: "已找到 Claude Code 和 Codex，但都还没有登录。请用命令行登录后再刷新。这里不会要求填写 API 密钥。",
+      noCli: "没有可用的 Claude Code、Codex、Grok Build 或 Gemini 命令行。请安装并登录其中一个，再刷新。这里不会要求填写 API 密钥。",
+      signedOut: "已找到可用的命令行，但都还没有登录。请用命令行登录后再刷新。这里不会要求填写 API 密钥。",
       ready: "助手已就绪。",
       claude: "Claude Code",
       codex: "Codex",
+      agent: "Grok Build",
+      gemini: "Gemini CLI",
       missingCli: "未安装",
       signedOutCli: "已安装，未登录",
       readyCli: "可用",
@@ -334,6 +338,8 @@ var LiteratureAgentChatPane = (function () {
       || [
         { id: "claude", label: strings.claude, cli_found: false, logged_in: false },
         { id: "codex", label: strings.codex, cli_found: false, logged_in: false },
+        { id: "agent", label: strings.agent, cli_found: false, logged_in: false },
+        { id: "gemini", label: strings.gemini, cli_found: false, logged_in: false },
       ];
     for (const agent of healthAgents) {
       const ready = !!(agent.cli_found && agent.logged_in);
@@ -352,7 +358,11 @@ var LiteratureAgentChatPane = (function () {
         if (ready && handlers && handlers.onSelectAgent) handlers.onSelectAgent(agent.id);
       });
       row.appendChild(input);
-      row.appendChild(element(doc, "span", "agent-name", (agent.id === "codex" ? strings.codex : strings.claude) + " · " + agentStatus(strings, agent)));
+      const label = agent.id === "codex" ? strings.codex
+        : agent.id === "agent" ? strings.agent
+        : agent.id === "gemini" ? strings.gemini
+        : strings.claude;
+      row.appendChild(element(doc, "span", "agent-name", label + " · " + agentStatus(strings, agent)));
       agents.appendChild(row);
     }
     root.appendChild(agents);
@@ -582,11 +592,16 @@ var LiteratureAgentChatPane = (function () {
     const zh = locale === "zh";
     const lines = [
       zh
-        ? "请在已安装 XPOLAR 插件的 Claude Code 或 Codex 中继续：精读、保存证据卡、起草和 review_export（Word 用 docx）。"
-        : "Continue in Claude Code or Codex with the installed XPOLAR plugin for close reading, review_evidence_add, drafting, and review_export (docx for Word).",
+        ? "请在已安装 XPOLAR 插件的 Claude Code、Codex、Grok Build 或 Gemini CLI 中继续：精读、保存证据卡、起草和 review_export（Word 用 docx）。"
+        : "Continue in Claude Code, Codex, Grok Build, or Gemini CLI with the installed XPOLAR plugin for close reading, review_evidence_add, drafting, and review_export (docx for Word).",
       (zh ? "条目：" : "Item: ") + (model.itemKey || ""),
       (zh ? "问题：" : "Question: ") + (model.question || ""),
-      (zh ? "助手：" : "Agent: ") + (model.selectedAgent === "codex" ? "Codex" : "Claude Code"),
+      (zh ? "助手：" : "Agent: ") + (
+        model.selectedAgent === "codex" ? "Codex"
+          : model.selectedAgent === "agent" ? "Grok Build"
+            : model.selectedAgent === "gemini" ? "Gemini CLI"
+              : "Claude Code"
+      ),
     ];
     for (const card of model.cards || []) {
       lines.push((card.cardId || "CHAT") + ": " + (card.quote || ""));

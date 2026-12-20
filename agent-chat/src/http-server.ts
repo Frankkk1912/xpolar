@@ -131,7 +131,7 @@ export function createHelperServer(options: HelperServerOptions): Server {
       if (req.method === 'GET' && url.pathname === '/v1/health') {
         const refresh = url.searchParams.get('refresh') === '1' || url.searchParams.get('refresh') === 'true';
         const health = await healthCache.get(
-          [options.adapters.claude, options.adapters.codex],
+          [options.adapters.claude, options.adapters.codex, options.adapters.agent, options.adapters.gemini],
           options.pluginRoot,
           { refresh },
         );

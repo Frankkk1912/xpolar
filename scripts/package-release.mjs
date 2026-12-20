@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds the release assets from already-built inputs. It never publishes anything.
 //
-//   node scripts/package-release.mjs --out <dir> [--version <x.y.z>] [--skip-mcpb]
+//   node scripts/package-release.mjs --out <dir> [--version <x.y.z>] [--skip-mcpb] [--allow-published-feed]
 //
 // Run first:  npm run bundle   (in runtime/ and fulltext-runtime/)
 //             npm ci && npm run package   (in literature-metrics/)
@@ -40,15 +40,16 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const args = { out: undefined, version: undefined, skipMcpb: false };
+  const args = { out: undefined, version: undefined, skipMcpb: false, allowPublishedFeed: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--out') args.out = argv[++i];
     else if (arg === '--version') args.version = argv[++i];
     else if (arg === '--skip-mcpb') args.skipMcpb = true;
+    else if (arg === '--allow-published-feed') args.allowPublishedFeed = true;
     else fail(`unknown argument: ${arg}`);
   }
-  if (!args.out) fail('usage: node scripts/package-release.mjs --out <dir> [--version <x.y.z>] [--skip-mcpb]');
+  if (!args.out) fail('usage: node scripts/package-release.mjs --out <dir> [--version <x.y.z>] [--skip-mcpb] [--allow-published-feed]');
   return args;
 }
 
@@ -221,13 +222,14 @@ if (args.skipMcpb) {
 
 // --- Zotero add-on ---
 
-// The update feed Zotero reads (literature-metrics/update.json) must describe these exact bytes
-// and point at this release, or installed copies would never update.
+// A real release requires the feed hash to describe these exact bytes. The PR dry run
+// passes --allow-published-feed so an unreleased add-on build can be packaged without
+// rewriting the published update.json that Zotero reads from main.
 const xpiBytes = readFileSync(join(xpiDir, xpiName));
 const feedProblems = checkFeed({
   manifest: readJson('literature-metrics/manifest.json'),
   feed: readJson('literature-metrics/update.json'),
-  xpiBytes,
+  xpiBytes: args.allowPublishedFeed ? undefined : xpiBytes,
   pluginVersion: version,
 });
 if (feedProblems.length > 0) fail(`literature-metrics/update.json is out of step with the add-on:\n- ${feedProblems.join('\n- ')}`);

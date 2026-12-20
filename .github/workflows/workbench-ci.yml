@@ -133,10 +133,10 @@ jobs:
 
       # Runs `mcpb validate` and `mcpb pack` (pinned in the script).
       - name: Package release assets
-        run: node scripts/package-release.mjs --out release-out
+        run: node scripts/package-release.mjs --out release-out --allow-published-feed
 
       - name: Verify the assets as a user would receive them
-        run: node scripts/verify-release.mjs release-out
+        run: node scripts/verify-release.mjs release-out --allow-published-feed
 
   # One shared scan job, not a per-OS copy. D9 still requires the three test
   # jobs. D11/R13 require this scan to be a merge gate with the same pinned

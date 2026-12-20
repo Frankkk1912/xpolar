@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { discoverCli, rebuildPath, wellKnownBinDirs } from '../src/discovery.js';
-import { fakeClaude, fakeCodex, installFakeBin, tempDir } from './helpers.js';
+import { fakeAgent, fakeClaude, fakeCodex, fakeGemini, installFakeBin, tempDir } from './helpers.js';
 
 describe('CLI discovery', () => {
   it('finds claude and codex on PATH', () => {
@@ -13,6 +13,20 @@ describe('CLI discovery', () => {
     const env = { PATH: bin };
     expect(discoverCli({ id: 'claude', env, home: root, platform: process.platform }).path).toBeTruthy();
     expect(discoverCli({ id: 'codex', env, home: root, platform: process.platform }).path).toBeTruthy();
+  });
+
+  it('finds the agent and gemini CLIs, including grok as an agent alias', () => {
+    const root = tempDir('xpolar-discover-agent-');
+    const bin = join(root, 'bin');
+    installFakeBin(bin, 'gemini', fakeGemini);
+    installFakeBin(bin, 'grok', fakeAgent);
+    const env = { PATH: bin };
+    expect(discoverCli({ id: 'gemini', env, home: root, platform: process.platform }).path).toBeTruthy();
+    expect(discoverCli({ id: 'agent', env, home: root, platform: process.platform }).path).toBeTruthy();
+    const agentBin = tempDir('xpolar-discover-agent-name-');
+    const named = join(agentBin, 'bin');
+    const installed = installFakeBin(named, 'agent', fakeAgent);
+    expect(discoverCli({ id: 'agent', env: { PATH: named }, home: agentBin, platform: process.platform }).path).toBe(installed);
   });
 
   it('finds a CLI in a well-known user bin dir when PATH is empty', () => {

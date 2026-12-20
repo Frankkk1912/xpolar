@@ -98,6 +98,8 @@ test("pairing parser accepts the helper file and helper URLs stay on 127.0.0.1",
   assert.equal(LiteratureAgentChatClient.parsePairing(JSON.stringify({ port: 0, token: "x" })).ok, false);
   assert.equal(LiteratureAgentChatClient.normalizeAgentId("claude-code"), "claude");
   assert.equal(LiteratureAgentChatClient.normalizeAgentId("Codex"), "codex");
+  assert.equal(LiteratureAgentChatClient.normalizeAgentId("grok-build"), "agent");
+  assert.equal(LiteratureAgentChatClient.normalizeAgentId("gemini-cli"), "gemini");
   assert.equal(LiteratureAgentChatClient.LOOPBACK_HOST, "127.0.0.1");
 });
 

@@ -1,5 +1,5 @@
 export interface TurnContext {
-  agent: 'claude' | 'codex';
+  agent: 'claude' | 'codex' | 'agent' | 'gemini';
   item_key: string;
   title?: string;
   library_type?: 'user' | 'group';

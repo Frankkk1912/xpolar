@@ -2,7 +2,9 @@ import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 
-export type AgentId = 'claude' | 'codex';
+export type AgentId = 'claude' | 'codex' | 'agent' | 'gemini';
+
+export const AGENT_IDS: readonly AgentId[] = ['claude', 'codex', 'agent', 'gemini'];
 
 export interface DetectedCli {
   id: AgentId;
@@ -19,9 +21,17 @@ function pathDelimiter(platform: string): string {
   return platform === 'win32' ? ';' : ':';
 }
 
-function binaryNames(id: AgentId, platform: string): string[] {
-  if (platform === 'win32') return [`${id}.exe`, `${id}.cmd`, `${id}.bat`, id];
+function binaryStems(id: AgentId): string[] {
+  if (id === 'agent') return ['agent', 'cursor-agent', 'grok'];
   return [id];
+}
+
+function binaryNames(id: AgentId, platform: string): string[] {
+  const stems = binaryStems(id);
+  if (platform === 'win32') {
+    return stems.flatMap((stem) => [`${stem}.exe`, `${stem}.cmd`, `${stem}.bat`, stem]);
+  }
+  return stems;
 }
 
 function isExecutable(path: string, platform: string): boolean {
@@ -49,8 +59,10 @@ export function wellKnownBinDirs(
       joinPath(appData, 'npm'),
       joinPath(local, 'Programs', 'claude'),
       joinPath(local, 'Programs', 'codex'),
+      joinPath(local, 'Programs', 'cursor'),
       joinPath(local, 'AnthropicClaude'),
       joinPath(home, '.local', 'bin'),
+      joinPath(home, '.grok', 'bin'),
     ];
   }
   return [
@@ -60,6 +72,7 @@ export function wellKnownBinDirs(
     joinPath(home, '.npm-global', 'bin'),
     joinPath(home, 'n', 'bin'),
     joinPath(home, '.claude', 'local'),
+    joinPath(home, '.grok', 'bin'),
   ];
 }
 

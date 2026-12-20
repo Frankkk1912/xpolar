@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHealthCache } from '../src/health.js';
 import { startHelper, type StartedHelper } from '../src/helper.js';
-import { authHeaders, fakeClaude, fakeCodex, repoRoot, tempDir } from './helpers.js';
+import { authHeaders, fakeAgent, fakeClaude, fakeCodex, fakeGemini, repoRoot, tempDir } from './helpers.js';
 import type { AgentAdapter } from '../src/adapters/types.js';
 
 const helpers: StartedHelper[] = [];
@@ -66,7 +66,15 @@ describe('health probe cache', () => {
       pluginRoot: repoRoot,
       claudePath: fakeClaude,
       codexPath: fakeCodex,
-      env: { ...process.env, FAKE_AUTH: 'in', FAKE_ARGV_LOG: argvLog, LITERATURE_ZOTERO_MCP_DATA_DIR: dataDir },
+      agentPath: fakeAgent,
+      geminiPath: fakeGemini,
+      env: {
+        ...process.env,
+        FAKE_AUTH: 'in',
+        FAKE_ARGV_LOG: argvLog,
+        GEMINI_API_KEY: 'test-gemini-login',
+        LITERATURE_ZOTERO_MCP_DATA_DIR: dataDir,
+      },
       healthCacheTtlMs: 60_000,
     });
     helpers.push(helper);
@@ -76,11 +84,11 @@ describe('health probe cache', () => {
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
     const afterCached = readFileSync(argvLog, 'utf8').trim().split('\n');
-    expect(afterCached.length).toBe(4);
+    expect(afterCached.length).toBe(8);
 
     const refreshed = await fetch(`http://127.0.0.1:${helper.port}/v1/health?refresh=1`, { headers: authHeaders(helper.token) });
     expect(refreshed.status).toBe(200);
     const afterRefresh = readFileSync(argvLog, 'utf8').trim().split('\n');
-    expect(afterRefresh.length).toBe(8);
+    expect(afterRefresh.length).toBe(15);
   });
 });

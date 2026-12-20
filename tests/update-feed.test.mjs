@@ -13,6 +13,18 @@ test("the committed feed describes the committed add-on", () => {
   assert.equal(newestEntry(feed).version, manifest.version);
 });
 
+test("the committed 0.13.0 feed keeps the published release hash", () => {
+  assert.equal(newestEntry(feed).version, "0.13.0");
+  assert.equal(
+    newestEntry(feed).update_link,
+    "https://github.com/Frankkk1912/ai4s-literature-workbench/releases/download/v0.13.0/literature-metrics-0.13.0.xpi",
+  );
+  assert.equal(
+    newestEntry(feed).update_hash,
+    "sha256:bf18c2a561d9fd99aff51a5e61c4d560498f8f7c336f448ce606790167e23434",
+  );
+});
+
 test("the feed hash is compared with the real bytes", () => {
   const bytes = Buffer.from("not the add-on");
   const [problem] = checkFeed({ manifest, feed, xpiBytes: bytes });

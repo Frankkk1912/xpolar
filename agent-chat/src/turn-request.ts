@@ -33,6 +33,10 @@ export function normalizeAgentId(raw: string): AgentId | null {
   const value = raw.trim().toLowerCase();
   if (value === 'claude' || value === 'claude-code') return 'claude';
   if (value === 'codex') return 'codex';
+  if (value === 'agent' || value === 'grok' || value === 'grok-build' || value === 'cursor' || value === 'cursor-agent') {
+    return 'agent';
+  }
+  if (value === 'gemini' || value === 'gemini-cli') return 'gemini';
   return null;
 }
 
@@ -42,7 +46,7 @@ export function parseTurnRequest(body: unknown): { ok: true; context: TurnContex
     return { ok: false, error: parsed.error.issues[0]?.message ?? 'invalid turn request' };
   }
   const agent = normalizeAgentId(parsed.data.agent);
-  if (!agent) return { ok: false, error: 'agent must be claude or codex' };
+  if (!agent) return { ok: false, error: 'agent must be claude, codex, agent, or gemini' };
   const question = parsed.data.question ?? parsed.data.prompt;
   if (!question) return { ok: false, error: 'question is required' };
   return {

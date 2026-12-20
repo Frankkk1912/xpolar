@@ -59,15 +59,20 @@ cd literature-metrics && npm ci && npm run check && npm run package
 
 This writes `literature-metrics/dist/literature-metrics-<version>.xpi` (it removes any older
 `.xpi` from `dist/` first). The archive is byte-for-byte reproducible and does not contain
-`update.json`. **Any change to a file in the add-on changes the hash**, so after editing, run:
+`update.json`. The committed feed describes the published release Zotero downloads from
+`main`. Do not rewrite `update_hash` for an unreleased add-on change: the hash must keep
+matching the released XPI. `npm run package` still builds and checks the archive, and the
+pull-request dry run packages it with `--allow-published-feed`.
+
+When you cut a release, raise the add-on version, point `update_link` at that release tag
+(`.../releases/download/v<plugin version>/literature-metrics-<add-on version>.xpi`), then run:
 
 ```bash
 cd literature-metrics && npm run package -- --update-feed
 ```
 
-to rewrite `update_hash`, and commit `update.json` with the change. When you raise the add-on
-version, also point `update_link` at the release tag that will carry the file
-(`.../releases/download/v<plugin version>/literature-metrics-<add-on version>.xpi`).
+to rewrite `update_hash` for the XPI that release will publish, and commit `update.json`
+with the change.
 
 ## Dashboard copy
 

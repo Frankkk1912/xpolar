@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 export const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
 export const fakeClaude = join(fixturesDir, 'fake-claude.mjs');
 export const fakeCodex = join(fixturesDir, 'fake-codex.mjs');
+export const fakeAgent = join(fixturesDir, 'fake-agent.mjs');
+export const fakeGemini = join(fixturesDir, 'fake-gemini.mjs');
 export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 export function tempDir(prefix: string): string {
