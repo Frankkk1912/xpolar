@@ -218,18 +218,29 @@ describe('metrics-backfill consumer', () => {
   });
 
   it('start/stop the polling loop without keeping the process alive', async () => {
-    const { consumer } = await fixture();
+    const { dataDir } = await fixture();
     const run = createMetricsBackfillConsumer({
-      dataDir: consumer.root.slice(0, -'/plugin-jobs'.length),
+      dataDir,
       intervalMs: 10,
       runPreview: async () => ({ update: 1, skip: 0, plan_hash: 'c'.repeat(64), easyscholar: { key_configured: true } }),
     });
     const request = job({ collection_key: '334VW86H' });
     await addJob(run.root, request);
     run.start();
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    expect(await readFile(join(run.root, `${request.job_id}.result.json`), 'utf8')).toBeTruthy();
-    run.stop();
+    const resultPath = join(run.root, `${request.job_id}.result.json`);
+    const deadline = Date.now() + 2_000;
+    let body = '';
+    while (Date.now() < deadline) {
+      try {
+        body = await readFile(resultPath, 'utf8');
+        if (body) break;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(body).toBeTruthy();
+    await run.stop();
   });
 
   it('redacts obvious secret assignments from error text', () => {
