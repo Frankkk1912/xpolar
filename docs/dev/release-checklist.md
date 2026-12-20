@@ -13,7 +13,7 @@ prompt, and the goal of seeing the partition columns.
 | Double-click launchers run the bundle with `--setup` | `scripts/verify-launchers.mjs` |
 | The wizard stores a key, masks it, rejects a bad one | runtime and root tests, loopback |
 | README commands, INSTALL.md and the manifests agree | `tests/readme-sync.test.mjs` |
-| Add-on update feed matches the packaged add-on | `npm run package` in `literature-metrics/`, `scripts/verify-release.mjs` |
+| Add-on update feed matches the packaged add-on | Release: `npm run package -- --require-feed-hash`, `scripts/verify-release.mjs`. Pull requests keep the published feed and package with `--allow-published-feed`. |
 | Release assets build and pass `verify-release` | `Release assets` workflow (also as a dry run in `Workbench CI`) |
 | Secret scan | `gitleaks`, full history |
 

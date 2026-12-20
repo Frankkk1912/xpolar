@@ -11,7 +11,7 @@
 //      lists the 46 workbench tools; the fulltext .mcpb starts from an unrelated cwd
 //      and lists the exact six fulltext tools
 //
-//   node scripts/verify-release.mjs <release-dir>
+//   node scripts/verify-release.mjs <release-dir> [--allow-published-feed]
 //
 // Needs `unzip` on Linux and macOS; Windows uses the bsdtar that ships with it.
 import { spawnCommand } from './spawn-command.mjs';
@@ -22,9 +22,10 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const releaseArg = process.argv[2];
+const allowPublishedFeed = process.argv.includes('--allow-published-feed');
+const releaseArg = process.argv.slice(2).find((arg) => arg !== '--allow-published-feed');
 if (!releaseArg) {
-  process.stderr.write('usage: node scripts/verify-release.mjs <release-dir>\n');
+  process.stderr.write('usage: node scripts/verify-release.mjs <release-dir> [--allow-published-feed]\n');
   process.exit(1);
 }
 const releaseDir = resolve(releaseArg);
@@ -106,7 +107,7 @@ try {
     const problems = checkFeed({
       manifest: JSON.parse(readFileSync(join(repoRoot, 'literature-metrics', 'manifest.json'), 'utf8')),
       feed: JSON.parse(readFileSync(join(repoRoot, 'literature-metrics', 'update.json'), 'utf8')),
-      xpiBytes: bytes,
+      xpiBytes: allowPublishedFeed ? undefined : bytes,
     });
     if (problems.length > 0) throw new Error(problems.join(' '));
   });

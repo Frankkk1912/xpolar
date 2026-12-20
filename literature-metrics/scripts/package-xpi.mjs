@@ -62,15 +62,20 @@ if (!existsSync(output) || readFileSync(output).byteLength === 0) {
   throw new Error("Generated XPI is empty.");
 }
 
-// The feed Zotero reads must describe exactly these bytes. --update-feed rewrites the hash.
+// The committed feed describes the published release Zotero downloads from main.
+// Ordinary packaging checks the feed shape, not that a local unreleased XPI matches
+// that published hash. --update-feed rewrites the hash for the release being cut,
+// and --require-feed-hash demands that the committed hash already matches these bytes.
 const feedPath = resolve(root, "update.json");
 const feed = JSON.parse(readFileSync(feedPath, "utf8"));
 const entry = newestEntry(feed);
-if (process.argv.includes("--update-feed") && entry) {
+const updateFeed = process.argv.includes("--update-feed");
+const requireFeedHash = updateFeed || process.argv.includes("--require-feed-hash");
+if (updateFeed && entry) {
   entry.update_hash = `sha256:${sha256Hex(archive)}`;
   writeFileSync(feedPath, `${JSON.stringify(feed, null, 2)}\n`);
 }
-const problems = checkFeed({ manifest, feed, xpiBytes: archive });
+const problems = checkFeed({ manifest, feed, xpiBytes: requireFeedHash ? archive : undefined });
 if (problems.length > 0) throw new Error(`update.json does not describe this XPI:\n- ${problems.join("\n- ")}`);
 
 console.log(`Success! Literature Metrics XPI written to: ${output}`);
