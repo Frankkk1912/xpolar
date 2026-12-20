@@ -17,7 +17,7 @@ var LiteratureAgentChatClient = (function () {
   const ITEM_KEY = /^[A-Z0-9]{1,16}$/;
   const CHAT_CARD_ID = /^CHAT-[A-Z0-9][A-Z0-9_-]{0,62}$/;
   const SAVED_CARD_ID = /^EC-[A-Z0-9]+-\d{4}$/;
-  const AGENT_IDS = ["claude", "codex"];
+  const AGENT_IDS = ["claude", "codex", "agent", "gemini"];
 
   function pairingFilePath(dataDir, join) {
     return join(dataDir, "agent-chat", "helper.json");
@@ -56,12 +56,18 @@ var LiteratureAgentChatClient = (function () {
     const value = String(raw || "").trim().toLowerCase();
     if (value === "claude" || value === "claude-code") return "claude";
     if (value === "codex") return "codex";
+    if (value === "agent" || value === "grok" || value === "grok-build" || value === "cursor" || value === "cursor-agent") {
+      return "agent";
+    }
+    if (value === "gemini" || value === "gemini-cli") return "gemini";
     return null;
   }
 
   function agentLabel(id) {
     if (id === "claude") return "Claude Code";
     if (id === "codex") return "Codex";
+    if (id === "agent") return "Grok Build";
+    if (id === "gemini") return "Gemini CLI";
     return String(id || "");
   }
 
@@ -318,7 +324,7 @@ var LiteratureAgentChatClient = (function () {
       const itemKey = input && typeof input.item_key === "string" ? input.item_key : "";
       const question = input && typeof input.question === "string" ? input.question.trim() : "";
       if (!agent) {
-        const error = new Error("Choose Claude Code or Codex.");
+        const error = new Error("Choose Claude Code, Codex, Grok Build, or Gemini CLI.");
         error.code = "invalid_agent";
         throw error;
       }

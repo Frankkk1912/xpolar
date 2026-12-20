@@ -157,9 +157,11 @@ The item pane’s **Ask** section (Chinese UI: **提问**) talks to the local
 agent-chat helper. Start that helper so it can write
 `<dataDir>/agent-chat/helper.json` under the existing `literature-zotero-mcp`
 data directory. The section reads that pairing file, calls `GET /v1/health` on
-`127.0.0.1`, and lists Claude Code and Codex. Only a CLI that is installed and
-signed in can be chosen. If the helper is down, or no CLI is ready, the section
-says what to do next. It never asks for an API key.
+`127.0.0.1`, and lists Claude Code, Codex, Grok Build / Cursor Agent, and
+Gemini CLI. Only a CLI that is installed and signed in can be chosen. If the
+helper is down, or no CLI is ready, the section says what to do next. It never
+asks for an API key. The helper never writes `~/.codex`, `~/.grok`, `~/.cursor`,
+or `~/.gemini`.
 
 Ask about the selected item, or the open PDF in the Reader tab. One turn runs
 at a time; **Stop** cancels it. Streamed answers stay in the pane. Evidence

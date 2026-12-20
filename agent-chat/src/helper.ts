@@ -1,6 +1,8 @@
 import type { Server } from 'node:http';
+import { createAgentCliAdapter } from './adapters/agent.js';
 import { createClaudeAdapter } from './adapters/claude.js';
 import { createCodexAdapter } from './adapters/codex.js';
+import { createGeminiAdapter } from './adapters/gemini.js';
 import { ensurePrivateDir } from './fs-private.js';
 import { createHelperServer, listenLoopback } from './http-server.js';
 import { helperLog } from './log.js';
@@ -27,6 +29,8 @@ export interface StartHelperOptions {
   firstTokenTimeoutMs?: number;
   claudePath?: string;
   codexPath?: string;
+  agentPath?: string;
+  geminiPath?: string;
   refreshReview?: RefreshReviewFn;
   healthCacheTtlMs?: number;
 }
@@ -48,6 +52,20 @@ export async function startHelper(options: StartHelperOptions = {}): Promise<Sta
       pluginRoot: pluginRoot ?? '',
       nodePath: process.execPath,
       overridePath: options.codexPath ?? settings.codex_path ?? env.AGENT_CHAT_CODEX_PATH,
+      env,
+    }),
+    agent: createAgentCliAdapter({
+      dataDir,
+      pluginRoot: pluginRoot ?? '',
+      nodePath: process.execPath,
+      overridePath: options.agentPath ?? settings.agent_path ?? env.AGENT_CHAT_AGENT_PATH,
+      env,
+    }),
+    gemini: createGeminiAdapter({
+      dataDir,
+      pluginRoot: pluginRoot ?? '',
+      nodePath: process.execPath,
+      overridePath: options.geminiPath ?? settings.gemini_path ?? env.AGENT_CHAT_GEMINI_PATH,
       env,
     }),
   };
@@ -73,6 +91,8 @@ export async function startHelper(options: StartHelperOptions = {}): Promise<Sta
       new Promise((resolve, reject) => {
         adapters.claude.cancel();
         adapters.codex.cancel();
+        adapters.agent.cancel();
+        adapters.gemini.cancel();
         server.close((error) => (error ? reject(error) : resolve()));
       }),
   };

@@ -106,7 +106,7 @@ An optional one-sentence Chinese summary can be generated from titles and abstra
 
 `literature-metrics` is a standalone companion plugin for Zotero Desktop. Download [`literature-metrics.xpi`](https://github.com/Frankkk1912/xpolar/releases/latest/download/literature-metrics.xpi), open Zotero, go to **Tools → Add-ons → Gear icon → Install Add-on From File…**, and restart. Full installation and upgrade instructions are in `docs/zotero-xpi.md`.
 
-The add-on introduces color-coded **IF / JCR / CAS** columns, **Priority** stars (synced to the 1–3 reading scale), **Article Type**, **Agent Tags**, and a one-line **AI Summary** column. The item pane also has a read-only **Evidence** section for quotes saved by a review; a full-text card opens its PDF at that page. When the item belongs to a review project, the same section can open that project's Markdown draft or latest Word file, and Refresh re-exports Word through the local helper without rewriting the draft. Clicking the stars, pressing `1` / `2` / `3`, or using the **Set Priority** context menu are the only write actions the add-on performs, touching only Priority tags.
+The add-on introduces color-coded **IF / JCR / CAS** columns, **Priority** stars (synced to the 1–3 reading scale), **Article Type**, **Agent Tags**, and a one-line **AI Summary** column. The item pane also has a read-only **Evidence** section for quotes saved by a review; a full-text card opens its PDF at that page. When the item belongs to a review project, the same section can open that project's Markdown draft or latest Word file, and Refresh re-exports Word through the local helper without rewriting the draft. A separate **Ask** section talks to the local agent-chat helper and can use a signed-in Claude Code, Codex, Grok Build / Cursor Agent, or Gemini CLI. The helper never stores a model key and never writes `~/.codex`, `~/.grok`, `~/.cursor`, or `~/.gemini`. Clicking the stars, pressing `1` / `2` / `3`, or using the **Set Priority** context menu are the only write actions the add-on performs, touching only Priority tags.
 
 Column values are read directly from each item's `Extra` field. After installing the add-on, ask your agent to sync or refresh a collection to populate the metrics. All lookups are handled by the MCP tools, while API keys stay isolated on the local setup page.
 
@@ -311,6 +311,7 @@ xpolar/
 ├── runtime/                   # Zotero tools and the local key page
 ├── fulltext-runtime/          # Open-access full text and PDF checks
 ├── literature-metrics/        # Zotero Desktop add-on
+├── agent-chat/                # Loopback helper for the in-Zotero Ask section
 └── tests/                     # Repository tests
 ```
 
@@ -326,6 +327,7 @@ node --import ./runtime/node_modules/tsx/dist/loader.mjs --test "tests/*.test.mj
 (cd runtime && npm run typecheck && npm test)
 (cd fulltext-runtime && npm run typecheck && npm test)
 (cd literature-metrics && npm ci && npm run check && npm test && npm run package)
+(cd agent-chat && npm ci && npm test)
 ```
 
 ### Docs

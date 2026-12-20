@@ -106,7 +106,7 @@
 
 `literature-metrics` 是独立安装于 Zotero 桌面端的配套插件。下载 [`literature-metrics.xpi`](https://github.com/Frankkk1912/xpolar/releases/latest/download/literature-metrics.xpi) 后，在 Zotero 中依次点击 **工具 → 插件 → 右上角齿轮 → 从文件安装插件**，安装完成后重启即可。更新方式与详细说明见 `docs/zotero-xpi.md`。
 
-插件会在条目列表中新增带颜色标记的 **IF / JCR / 中科院分区** 列、**Priority** 星级列（对应检索时的 1–3 级），以及 **Article Type**、**Agent Tags** 和一句话 **AI Summary** 列。条目详情里还有只读的 **证据** 区，用来查看综述保存的引文；全文卡片可以打开 PDF 并跳到对应页。若该文献属于某个综述项目，同一区域可以打开该项目的 Markdown 草稿或最新 Word，刷新会通过本机助手重新导出 Word，且不改草稿正文。点击星级、按快捷键 `1` / `2` / `3` 或右键 **Set Priority**，是该插件唯一会写入条目的操作（仅修改 Priority 相关标签）。
+插件会在条目列表中新增带颜色标记的 **IF / JCR / 中科院分区** 列、**Priority** 星级列（对应检索时的 1–3 级），以及 **Article Type**、**Agent Tags** 和一句话 **AI Summary** 列。条目详情里还有只读的 **证据** 区，用来查看综述保存的引文；全文卡片可以打开 PDF 并跳到对应页。若该文献属于某个综述项目，同一区域可以打开该项目的 Markdown 草稿或最新 Word，刷新会通过本机助手重新导出 Word，且不改草稿正文。另有 **提问** 区，通过本机 agent-chat 助手使用已登录的 Claude Code、Codex、Grok Build / Cursor Agent 或 Gemini 命令行。助手不会保存模型密钥，也不会改写 `~/.codex`、`~/.grok`、`~/.cursor` 或 `~/.gemini`。点击星级、按快捷键 `1` / `2` / `3` 或右键 **Set Priority**，是该插件唯一会写入条目的操作（仅修改 Priority 相关标签）。
 
 列中展示的指标数据均读取自条目的 `Extra` 字段。安装完插件后，让 Agent 对目标分类执行一次同步或刷新，数据便会自动显示。指标查询由后台 MCP 工具负责，相关 API 密钥仅保存在本地设置页中。
 
@@ -288,6 +288,7 @@ xpolar/
 ├── runtime/                   # Zotero MCP 运行时与本地配置面板
 ├── fulltext-runtime/          # 开放获取全文拉取与 PDF 校验模块
 ├── literature-metrics/        # Zotero 桌面端指标列插件源码
+├── agent-chat/                # 供 Zotero「提问」区使用的本机回环助手
 └── tests/                     # 仓库级自动化测试
 ```
 
@@ -303,6 +304,7 @@ node --import ./runtime/node_modules/tsx/dist/loader.mjs --test "tests/*.test.mj
 (cd runtime && npm run typecheck && npm test)
 (cd fulltext-runtime && npm run typecheck && npm test)
 (cd literature-metrics && npm ci && npm run check && npm test && npm run package)
+(cd agent-chat && npm ci && npm test)
 ```
 
 ### 相关文档

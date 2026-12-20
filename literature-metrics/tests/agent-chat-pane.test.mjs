@@ -90,7 +90,7 @@ test("status copy covers helper-down, missing CLI, and never offers an API key f
       { id: "codex", cli_found: false, logged_in: false },
     ] } },
   }, "zh", {});
-  assert.match(flatText(noCli), /没有可用的 Claude Code 或 Codex/);
+  assert.match(flatText(noCli), /没有可用的 Claude Code、Codex、Grok Build 或 Gemini/);
   assert.match(flatText(noCli), /不会要求填写 API 密钥/);
   assert.match(LiteratureAgentChatPane.CSS, /CanvasText/);
 });

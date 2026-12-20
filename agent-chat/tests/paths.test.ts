@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { agentChatDir, defaultDataDir, dedicatedCodexHome, pairingFilePath } from '../src/paths.js';
+import {
+  agentChatDir,
+  defaultDataDir,
+  dedicatedCodexHome,
+  dedicatedGeminiHome,
+  dedicatedGrokHome,
+  pairingFilePath,
+} from '../src/paths.js';
 
 describe('data directory layout', () => {
   it('keeps helper state under literature-zotero-mcp', () => {
@@ -8,5 +15,7 @@ describe('data directory layout', () => {
     expect(agentChatDir('/private/data', 'linux')).toBe('/private/data/agent-chat');
     expect(pairingFilePath('/private/data', 'linux')).toBe('/private/data/agent-chat/helper.json');
     expect(dedicatedCodexHome('/private/data', 'linux')).toBe('/private/data/agent-chat/codex-home');
+    expect(dedicatedGrokHome('/private/data', 'linux')).toBe('/private/data/agent-chat/grok-home');
+    expect(dedicatedGeminiHome('/private/data', 'linux')).toBe('/private/data/agent-chat/gemini-home');
   });
 });

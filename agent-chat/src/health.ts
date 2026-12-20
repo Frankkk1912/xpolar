@@ -5,7 +5,7 @@ import { HELPER_VERSION } from './version.js';
 export const HEALTH_CACHE_TTL_MS = 15_000;
 
 export interface AgentHealth {
-  id: 'claude' | 'codex';
+  id: 'claude' | 'codex' | 'agent' | 'gemini';
   cli_found: boolean;
   logged_in: boolean;
   version: string | null;
