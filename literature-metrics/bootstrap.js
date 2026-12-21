@@ -22,7 +22,8 @@ var FindPdfMenu = null;
 var EvidencePane = null;
 var AgentChatPane = null;
 var AgentChatClient = null;
-var evidenceChromeHandle = null;
+var evidenceFTLInserted = false;
+const EVIDENCE_FTL = "literature-metrics.ftl";
 
 // Startup failures must never escape unlogged again: report them to both the
 // Error Console (logError) and the debug output (debug), with the full error
@@ -149,30 +150,60 @@ async function startJobsChannel(data, scope) {
   return WorkbenchPluginChannel;
 }
 
-function registerEvidenceLocales(rootURI) {
+// Zotero 7/8/10 already register plugin Fluent files before bootstrap startup:
+// [plugin root]/locale/<locale>/literature-metrics.ftl is loaded into L10nRegistry
+// (Zotero 7: per-plugin L10nFileSource at rootURI + "locale/{locale}/";
+// Zotero 8+: the unified "zotero-plugins" source). insertFTLIfNeeded then
+// resolves the bare filename "literature-metrics.ftl". Chrome locale
+// registration is only required for .dtd / .properties and must never reuse a
+// built-in package name such as "zotero", "branding", or "global". This add-on
+// ships Fluent only, so it does not call registerChrome.
+function insertEvidenceFTL(window) {
   try {
-    if (!Components.classes || !Components.classes["@mozilla.org/addons/addon-manager-startup;1"]) return;
-    const registrar = Components.classes["@mozilla.org/addons/addon-manager-startup;1"]
-      .getService(Components.interfaces.amIAddonManagerStartup);
-    const manifestURI = Services.io.newURI(rootURI + "manifest.json");
-    evidenceChromeHandle = registrar.registerChrome(manifestURI, [
-      ["locale", "zotero", "en-US", rootURI + "locale/en-US/"],
-      ["locale", "zotero", "zh-CN", rootURI + "locale/zh-CN/"],
-    ]);
+    const host = window && window.MozXULElement;
+    if (host && typeof host.insertFTLIfNeeded === "function") {
+      host.insertFTLIfNeeded(EVIDENCE_FTL);
+      evidenceFTLInserted = true;
+    }
   }
   catch (error) {
     reportStartupProblem("Workbench evidence locale:", error);
   }
 }
 
-function insertEvidenceFTL(window) {
+function evidenceWindows() {
+  const windows = [];
   try {
-    const host = window && window.MozXULElement;
-    if (host && typeof host.insertFTLIfNeeded === "function") host.insertFTLIfNeeded("literature-metrics.ftl");
+    if (typeof Zotero.getMainWindows === "function") {
+      for (const window of Zotero.getMainWindows() || []) windows.push(window);
+    }
+  }
+  catch { /* fall through to the current main window */ }
+  try {
+    const main = Zotero.getMainWindow && Zotero.getMainWindow();
+    if (main && !windows.includes(main)) windows.push(main);
+  }
+  catch { /* shutdown still continues */ }
+  return windows;
+}
+
+function removeEvidenceFTL(window) {
+  try {
+    const doc = window && window.document;
+    const link = doc && typeof doc.querySelector === "function"
+      ? doc.querySelector(`[href="${EVIDENCE_FTL}"]`)
+      : null;
+    if (link && typeof link.remove === "function") link.remove();
   }
   catch (error) {
     reportStartupProblem("Workbench evidence locale:", error);
   }
+}
+
+function unregisterEvidenceLocales() {
+  if (!evidenceFTLInserted) return;
+  for (const window of evidenceWindows()) removeEvidenceFTL(window);
+  evidenceFTLInserted = false;
 }
 
 function channelIO() {
@@ -365,7 +396,6 @@ async function startup(data) {
     // Metrics start FIRST and independently: the columns must appear even if
     // every step of the jobs channel below fails.
     await LiteratureMetricsRuntime.start({ id: data.id, version: data.version, rootURI: data.rootURI });
-    registerEvidenceLocales(data.rootURI);
     startEvidencePane(data, scope);
     startAgentChat(data, scope);
     startFindPdfMenu(data, scope);
@@ -426,11 +456,7 @@ async function shutdown() {
     catch (error) { reportStartupProblem("Workbench evidence:", error); }
     EvidencePane = null;
   }
-  if (evidenceChromeHandle) {
-    try { evidenceChromeHandle.destruct(); }
-    catch (error) { reportStartupProblem("Workbench evidence locale:", error); }
-    evidenceChromeHandle = null;
-  }
+  unregisterEvidenceLocales();
   FindPdfMenu?.stop();
   FindPdfMenu = null;
   if (MetricsBackfillMenu) {
