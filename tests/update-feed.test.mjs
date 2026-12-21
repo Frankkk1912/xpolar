@@ -7,21 +7,30 @@ const read = (name) => JSON.parse(readFileSync(new URL(`../literature-metrics/${
 const manifest = read("manifest.json");
 const feed = read("update.json");
 const clone = (value) => JSON.parse(JSON.stringify(value));
+const published0130 = {
+  version: "0.13.0",
+  update_link: "https://github.com/Frankkk1912/ai4s-literature-workbench/releases/download/v0.13.0/literature-metrics-0.13.0.xpi",
+  update_hash: "sha256:bf18c2a561d9fd99aff51a5e61c4d560498f8f7c336f448ce606790167e23434",
+};
+
+function entryFor(version) {
+  return feed.addons["literature-metrics@frank-ai4s.local"].updates.find((entry) => entry.version === version);
+}
 
 test("the committed feed describes the committed add-on", () => {
   assert.deepEqual(checkFeed({ manifest, feed }), []);
   assert.equal(newestEntry(feed).version, manifest.version);
 });
 
-test("the committed 0.13.0 feed keeps the published release hash", () => {
-  assert.equal(newestEntry(feed).version, "0.13.0");
+test("the committed 0.14.0 feed keeps the packaged release hash", () => {
+  assert.equal(newestEntry(feed).version, "0.14.0");
   assert.equal(
     newestEntry(feed).update_link,
-    "https://github.com/Frankkk1912/ai4s-literature-workbench/releases/download/v0.13.0/literature-metrics-0.13.0.xpi",
+    "https://github.com/Frankkk1912/ai4s-literature-workbench/releases/download/v0.14.0/literature-metrics-0.14.0.xpi",
   );
   assert.equal(
     newestEntry(feed).update_hash,
-    "sha256:bf18c2a561d9fd99aff51a5e61c4d560498f8f7c336f448ce606790167e23434",
+    "sha256:be0fd0b6ad5530718be0c335c1e1028c9195841d4a4cb982a697386cf5ad560f",
   );
 });
 
@@ -52,18 +61,15 @@ test("negative controls: each broken feed is reported", () => {
 
 test("a link to a release newer than the one being built is refused", () => {
   assert.match(checkFeed({ manifest, feed, pluginVersion: "0.0.9" }).join(" "), /newer than the release/);
-  assert.deepEqual(checkFeed({ manifest, feed, pluginVersion: "0.13.0" }), []);
+  assert.deepEqual(checkFeed({ manifest, feed, pluginVersion: "0.14.0" }), []);
 });
 
 test("the published 0.13.0 feed entry keeps the released XPI hash and link", () => {
-  const entry = newestEntry(feed);
-  if (!String(entry.update_link).includes("/v0.13.0/literature-metrics-0.13.0.xpi")) return;
-  assert.equal(entry.version, "0.13.0");
-  assert.equal(
-    entry.update_link,
-    "https://github.com/Frankkk1912/ai4s-literature-workbench/releases/download/v0.13.0/literature-metrics-0.13.0.xpi",
-  );
-  assert.equal(entry.update_hash, "sha256:bf18c2a561d9fd99aff51a5e61c4d560498f8f7c336f448ce606790167e23434");
+  const entry = entryFor("0.13.0");
+  assert.ok(entry, "update.json must keep the published 0.13.0 entry");
+  assert.equal(entry.version, published0130.version);
+  assert.equal(entry.update_link, published0130.update_link);
+  assert.equal(entry.update_hash, published0130.update_hash);
 });
 
 test("the manifest's update_url is the published feed of this repository", () => {

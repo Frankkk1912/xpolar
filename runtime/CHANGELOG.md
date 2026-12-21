@@ -12,6 +12,12 @@ All notable changes to Zoteus are documented here. The format is based on
 
 ### Fixed
 
+## [0.14.0] - 2026-12-20
+
+### Changed
+
+- Version aligned with the XPOLAR 0.14.0 release (Grok Build and Gemini CLI adapters in the Zotero agent-chat sidebar, marketplace MCP bundle entrypoints, review_save_draft Word/audit refresh, and Evidence sidebar Send to Literature). See the root CHANGELOG.
+
 ## [0.13.0] - 2026-12-20
 
 ### Changed
