@@ -10,22 +10,28 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
 ### Added
 
-- `review_save_draft` writes review `draft.md` and immediately exports the Word `.docx` and companion `.audit.md`, so the Evidence sidebar Open Word action stays current after the Literature bot revises a draft.
-- Evidence sidebar **Send to Literature** copies the selected item key, citation, DOI/PMID, evidence summary, and review status, and writes the same payload under the workbench data directory for the Literature bot.
-
 ### Changed
-
-- Grok Build / Cursor plugin manifests point at root `mcp.json`, which launches the committed `runtime/bundle/index.mjs` and `fulltext-runtime/bundle/index.mjs` entries. Marketplace packaging now includes those manifests and `scripts/launch-plugin-mcp.mjs`.
-- When a review `draft.md` is newer than its Word export and the local helper is online, the Evidence sidebar refreshes Word and the audit table without a manual Refresh Word click.
 
 ### Fixed
 
-- Marketplace plugin installs no longer depend on missing `runtime/dist/index.js` or `fulltext-runtime/dist/index.js` entries. CI fails if a host manifest points at those dist paths.
-- The published Zotero add-on feed keeps the released 0.13.0 `update_hash`. Pull-request packaging builds the XPI without rewriting that entry.
-- Evidence sidebar **Send to Literature** still copies the item when the evidence directory is missing, including note cards from that empty state.
-- An in-flight Literature handoff no longer publishes mixed item data or shows the copied notice on a newly selected item.
-- Refresh Word on another review group stays disabled while a refresh is running, and a click during the post-render fingerprint read is queued.
-- Release packaging honors `--allow-published-feed` even when `--version` names the archive, and the plugin zip includes the logo files referenced by `.cursor-plugin/plugin.json`.
+## [0.14.0] - 2026-12-20
+
+Minor release since v0.13.0. The Zotero add-on (literature-metrics) is 0.14.0. The Ask sidebar can talk to signed-in Grok Build (`agent`) and Gemini (`gemini`) CLIs beside Claude and Codex. Grok/Cursor marketplace installs launch the committed MCP bundles. Review draft save refreshes Word and the audit table, and the Evidence sidebar can send the current item to the Literature bot. The add-on update feed offers 0.14.0 beside the published 0.13.0, 0.12.0, and 0.11.0 entries.
+
+### Added
+
+- Grok Build and Gemini CLI adapters (#105): the Zotero agent-chat sidebar and local helper add `agent` (Grok Build / Cursor Agent) and `gemini` adapters beside Claude and Codex. Turns stay loopback-only, stream JSONL, and load only `ai4s-literature-zotero`. The helper stores no model API keys.
+- Review draft save (#106): `review_save_draft` writes review `draft.md` and immediately exports the Word `.docx` and companion `.audit.md`, so Evidence Open Word stays current after the Literature bot revises a draft. When `draft.md` is newer than Word and the local helper is online, the Evidence sidebar refreshes Word and the audit table without a manual Refresh Word click.
+- Evidence sidebar **Send to Literature** (#106): copies the selected item key, citation, DOI/PMID, evidence summary, and review status, and writes the same payload under the workbench data directory for the Literature bot. The Zotero library is not modified.
+
+### Changed
+
+- Grok Build / Cursor marketplace packaging (#106): `.cursor-plugin/plugin.json` and `plugin.json` point at root `mcp.json`, which launches the committed `runtime/bundle/index.mjs` and `fulltext-runtime/bundle/index.mjs` entries. Packaging copies those manifests, `mcp.json`, `scripts/launch-plugin-mcp.mjs`, and the logo files those manifests name. CI fails if a host manifest still points at missing `runtime/dist/index.js` or `fulltext-runtime/dist/index.js` entries.
+- The add-on update feed offers 0.14.0 at `releases/download/v0.14.0/literature-metrics-0.14.0.xpi` with the hash of the XPI the v0.14.0 release publishes. The published 0.13.0, 0.12.0, and 0.11.0 entries and hashes stay in `update.json`.
+
+### Fixed
+
+- Evidence sidebar Literature handoff (#106): **Send to Literature** still copies the item when the evidence directory is missing, including note cards from that empty state. An in-flight handoff no longer publishes mixed item data or shows the copied notice on a newly selected item. Refresh Word on another review group stays disabled while a refresh is running, and a click during the post-render fingerprint read is queued.
 
 ## [0.13.0] - 2026-12-20
 

@@ -1,6 +1,6 @@
 {
   "name": "xpolar-agent-chat-helper",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "description": "Loopback helper that runs signed-in Claude Code, Codex, Grok Build / Cursor Agent, and Gemini CLIs for in-Zotero read-only literature chat.",
   "type": "module",
