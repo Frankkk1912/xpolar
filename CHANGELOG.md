@@ -14,6 +14,18 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
 ### Fixed
 
+## [0.14.1] - 2026-12-20
+
+Patch release since v0.14.0. The Zotero add-on (literature-metrics) is 0.14.1. Installing 0.14.0 registered a chrome locale package that overwrote Zotero's built-in `chrome://zotero/locale/` and broke Tools → Plugins / `basicViewer.xhtml`. This release stops that registration so Zotero's own locale files stay intact. The add-on update feed offers 0.14.1 beside the published 0.14.0, 0.13.0, 0.12.0, and 0.11.0 entries.
+
+### Fixed
+
+- Zotero chrome locale overwrite (#108): `literature-metrics` `bootstrap.js` no longer calls `registerChrome` for a locale package. v0.14.0 registered `["locale", "zotero", ...]`, which overwrote Zotero's built-in `chrome://zotero/locale/` package, dropped `standalone.dtd` / `zotero.dtd`, and made Tools → Plugins fail with `XML Parsing Error: undefined entity` in `basicViewer.xhtml`. Zotero 7/8/10 already auto-register plugin Fluent files from `[plugin root]/locale/<locale>/literature-metrics.ftl` before bootstrap `startup()`, and this add-on ships Fluent only, so chrome locale registration is unnecessary. FTL insertion stays, and shutdown removes the plugin Fluent link from main windows.
+
+### Changed
+
+- The add-on update feed offers 0.14.1 at `releases/download/v0.14.1/literature-metrics-0.14.1.xpi` with the hash of the XPI the v0.14.1 release publishes. The published 0.14.0, 0.13.0, 0.12.0, and 0.11.0 entries and hashes stay in `update.json`.
+
 ## [0.14.0] - 2026-12-20
 
 Minor release since v0.13.0. The Zotero add-on (literature-metrics) is 0.14.0. The Ask sidebar can talk to signed-in Grok Build (`agent`) and Gemini (`gemini`) CLIs beside Claude and Codex. Grok/Cursor marketplace installs launch the committed MCP bundles. Review draft save refreshes Word and the audit table, and the Evidence sidebar can send the current item to the Literature bot. The add-on update feed offers 0.14.0 beside the published 0.13.0, 0.12.0, and 0.11.0 entries.
