@@ -12,6 +12,12 @@ All notable changes to Zoteus are documented here. The format is based on
 
 ### Fixed
 
+## [0.14.1] - 2026-12-20
+
+### Changed
+
+- Version aligned with the XPOLAR 0.14.1 patch release (Zotero add-on chrome locale registration removed so Tools → Plugins / `basicViewer.xhtml` no longer fail after installing literature-metrics). See the root CHANGELOG.
+
 ## [0.14.0] - 2026-12-20
 
 ### Changed
