@@ -16,6 +16,17 @@ var LiteratureAgentChatLauncher = (function () {
   const MIN_NODE = [22, 13, 0];
   const START_TIMEOUT_MS = 15000;
   const HELPER_RELATIVE = ["helper", "index.mjs"];
+  const HELPER_VERSION = "0.14.1";
+  const SHA256_K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
+  ];
 
   function nodeDownloadUrl() {
     return NODE_DOWNLOAD_URL;
@@ -38,6 +49,70 @@ var LiteratureAgentChatLauncher = (function () {
       if (version[i] < MIN_NODE[i]) return false;
     }
     return true;
+  }
+
+  function utf8Bytes(value) {
+    const bytes = [];
+    for (const character of String(value)) {
+      const code = character.codePointAt(0);
+      if (code < 0x80) bytes.push(code);
+      else if (code < 0x800) bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+      else if (code < 0x10000) bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+      else bytes.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 0x3f), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    }
+    return bytes;
+  }
+
+  function rotateRight(value, bits) { return (value >>> bits) | (value << (32 - bits)); }
+
+  function sha256Hex(value) {
+    const bytes = utf8Bytes(value);
+    const bitLength = bytes.length * 8;
+    bytes.push(0x80);
+    while ((bytes.length % 64) !== 56) bytes.push(0);
+    const high = Math.floor(bitLength / 0x100000000);
+    const low = bitLength >>> 0;
+    for (let shift = 24; shift >= 0; shift -= 8) bytes.push((high >>> shift) & 0xff);
+    for (let shift = 24; shift >= 0; shift -= 8) bytes.push((low >>> shift) & 0xff);
+    const hash = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    const words = new Array(64);
+    for (let offset = 0; offset < bytes.length; offset += 64) {
+      for (let index = 0; index < 16; index += 1) {
+        const cursor = offset + index * 4;
+        words[index] = ((bytes[cursor] << 24) | (bytes[cursor + 1] << 16) | (bytes[cursor + 2] << 8) | bytes[cursor + 3]) >>> 0;
+      }
+      for (let index = 16; index < 64; index += 1) {
+        const s0 = rotateRight(words[index - 15], 7) ^ rotateRight(words[index - 15], 18) ^ (words[index - 15] >>> 3);
+        const s1 = rotateRight(words[index - 2], 17) ^ rotateRight(words[index - 2], 19) ^ (words[index - 2] >>> 10);
+        words[index] = (words[index - 16] + s0 + words[index - 7] + s1) >>> 0;
+      }
+      let [a,b,c,d,e,f,g,h] = hash;
+      for (let index = 0; index < 64; index += 1) {
+        const s1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
+        const choice = (e & f) ^ (~e & g);
+        const temp1 = (h + s1 + choice + SHA256_K[index] + words[index]) >>> 0;
+        const s0 = rotateRight(a, 2) ^ rotateRight(a, 13) ^ rotateRight(a, 22);
+        const majority = (a & b) ^ (a & c) ^ (b & c);
+        const temp2 = (s0 + majority) >>> 0;
+        h = g; g = f; f = e; e = (d + temp1) >>> 0; d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+      }
+      const next = [a,b,c,d,e,f,g,h];
+      for (let index = 0; index < 8; index += 1) hash[index] = (hash[index] + next[index]) >>> 0;
+    }
+    return hash.map((word) => word.toString(16).padStart(8, "0")).join("");
+  }
+
+  function helperIdentity(health) {
+    const body = health && health.health ? health.health : health;
+    return {
+      version: body && typeof body.helper_version === "string" ? body.helper_version : "",
+      build: body && typeof body.helper_build === "string" ? body.helper_build : "",
+    };
+  }
+
+  function helperMatches(health, expectedBuild) {
+    const identity = helperIdentity(health);
+    return identity.version === HELPER_VERSION && !!expectedBuild && identity.build === expectedBuild;
   }
 
   function candidateNodePaths(input) {
@@ -126,7 +201,27 @@ var LiteratureAgentChatLauncher = (function () {
     async function findNode() {
       if (typeof deps.findNode === "function") return deps.findNode();
       const candidates = candidateNodePaths(deps);
-      return firstExisting(candidates, deps.exists);
+      let sawTooOld = false;
+      for (const path of candidates) {
+        try {
+          if (!path || !(await deps.exists(path))) continue;
+        }
+        catch { continue; }
+        if (typeof deps.nodeVersion === "function") {
+          const version = parseNodeVersion(await deps.nodeVersion(path));
+          if (version && !nodeVersionOk(version)) {
+            sawTooOld = true;
+            continue;
+          }
+        }
+        return path;
+      }
+      if (sawTooOld) {
+        const error = new Error("node_too_old");
+        error.code = "node_too_old";
+        throw error;
+      }
+      return null;
     }
 
     async function materializeHelper() {
@@ -183,21 +278,48 @@ var LiteratureAgentChatLauncher = (function () {
       });
     }
 
+    async function bundledHelperText() {
+      if (typeof deps.readBundledHelper !== "function") return null;
+      try {
+        const bundled = await deps.readBundledHelper();
+        return typeof bundled === "string" && bundled.trim() ? bundled : null;
+      }
+      catch { return null; }
+    }
+
+    async function stopRunningHelper() {
+      if (typeof deps.stopHelper === "function") {
+        await deps.stopHelper();
+        return;
+      }
+    }
+
     async function ensureStarted(options) {
-      const force = !!(options && options.force);
       if (starting) return starting;
       starting = (async () => {
+        const bundled = await bundledHelperText();
+        const expectedBuild = bundled ? sha256Hex(bundled) : "";
         const current = await probeHealth();
-        if (!force && current && current.state && current.state !== "helper_down" && current.state !== "unreachable") {
+        const healthy = current && current.state && current.state !== "helper_down" && current.state !== "unreachable";
+        if (healthy && helperMatches(current, expectedBuild)) {
           lastFailure = null;
           return { ok: true, alreadyRunning: true, health: current };
         }
-        const nodePath = await findNode();
+        if (healthy) await stopRunningHelper();
+        let nodePath;
+        try { nodePath = await findNode(); }
+        catch (error) {
+          if (error && error.code === "node_too_old") {
+            lastFailure = { ok: false, reason: "node_too_old", actionUrl: NODE_DOWNLOAD_URL };
+            return lastFailure;
+          }
+          throw error;
+        }
         if (!nodePath) {
           lastFailure = { ok: false, reason: "node_missing", actionUrl: NODE_DOWNLOAD_URL };
           return lastFailure;
         }
-        if (typeof deps.nodeVersion === "function") {
+        if (typeof deps.findNode === "function" && typeof deps.nodeVersion === "function") {
           const version = parseNodeVersion(await deps.nodeVersion(nodePath));
           if (version && !nodeVersionOk(version)) {
             lastFailure = { ok: false, reason: "node_too_old", actionUrl: NODE_DOWNLOAD_URL, nodePath };
@@ -285,6 +407,20 @@ var LiteratureAgentChatLauncher = (function () {
       catch { return []; }
     }
 
+    function resolveFetch() {
+      if (typeof input.fetch === "function") return input.fetch;
+      try {
+        if (typeof fetch === "function") return fetch.bind(globalThis);
+      }
+      catch { /* fall through */ }
+      try {
+        const window = Zotero.getMainWindow && Zotero.getMainWindow();
+        if (window && typeof window.fetch === "function") return window.fetch.bind(window);
+      }
+      catch { /* packaged helper stays unread until fetch exists */ }
+      return null;
+    }
+
     async function readBundledHelper() {
       const urls = [
         rootFileUrl(rootURI, "helper/index.mjs"),
@@ -299,10 +435,11 @@ var LiteratureAgentChatLauncher = (function () {
           catch { /* try the next packaged path */ }
         }
       }
-      if (typeof fetch === "function") {
+      const fetchFn = resolveFetch();
+      if (typeof fetchFn === "function") {
         for (const url of urls) {
           try {
-            const response = await fetch(url);
+            const response = await fetchFn(url);
             if (response && response.ok) {
               const text = await response.text();
               if (text && text.trim()) return text;
@@ -332,9 +469,47 @@ var LiteratureAgentChatLauncher = (function () {
       return extras;
     }
 
+    async function readPairing() {
+      const pairingPath = PathUtils.join(dataDir, "agent-chat", "helper.json");
+      if (!(await exists(pairingPath))) return null;
+      try {
+        const text = typeof IOUtils.readUTF8 === "function"
+          ? await IOUtils.readUTF8(pairingPath)
+          : new TextDecoder("utf-8").decode(await IOUtils.read(pairingPath));
+        const parsed = JSON.parse(text);
+        if (!parsed || typeof parsed.port !== "number" || typeof parsed.token !== "string") return null;
+        return parsed;
+      }
+      catch { return null; }
+    }
+
+    async function stopHelper() {
+      const pairing = await readPairing();
+      const fetchFn = resolveFetch();
+      if (pairing && typeof fetchFn === "function") {
+        try {
+          await fetchFn("http://127.0.0.1:" + pairing.port + "/v1/shutdown", {
+            method: "POST",
+            headers: {
+              authorization: "Bearer " + pairing.token,
+              "x-xpolar-helper-token": pairing.token,
+            },
+          });
+        }
+        catch { /* the helper may already be gone */ }
+      }
+      const started = Date.now();
+      while (Date.now() - started < 5000) {
+        const health = typeof input.health === "function" ? await input.health() : { state: "helper_down" };
+        if (!health || health.state === "helper_down" || health.state === "unreachable") return;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+
     async function spawnHelper(plan) {
       const env = {
         LITERATURE_ZOTERO_MCP_DATA_DIR: dataDir,
+        AGENT_CHAT_NODE_PATH: plan.nodePath,
       };
       if (plan.pluginRoot) env.AGENT_CHAT_PLUGIN_ROOT = plan.pluginRoot;
       if (Zotero.isWin) {
@@ -342,8 +517,9 @@ var LiteratureAgentChatLauncher = (function () {
         try {
           const vbsUrl = rootFileUrl(rootURI, "helper/start-helper.vbs");
           let vbsText = null;
-          if (typeof fetch === "function") {
-            const response = await fetch(vbsUrl);
+          const fetchFn = resolveFetch();
+          if (typeof fetchFn === "function") {
+            const response = await fetchFn(vbsUrl);
             if (response && response.ok) vbsText = await response.text();
           }
           if (vbsText) await writeHelper(vbs, vbsText);
@@ -417,6 +593,7 @@ var LiteratureAgentChatLauncher = (function () {
       writeHelper,
       helperCandidates,
       spawnHelper,
+      stopHelper,
       nodeVersion,
       health: input.health,
       pluginRoot: () => String(envGet("AGENT_CHAT_PLUGIN_ROOT") || envGet("XPOLAR_PLUGIN_ROOT") || "").trim() || null,
@@ -428,9 +605,11 @@ var LiteratureAgentChatLauncher = (function () {
     MIN_NODE,
     START_TIMEOUT_MS,
     HELPER_RELATIVE,
+    HELPER_VERSION,
     nodeDownloadUrl,
     parseNodeVersion,
     nodeVersionOk,
+    sha256Hex,
     candidateNodePaths,
     helperInstallPath,
     create,

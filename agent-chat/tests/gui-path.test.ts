@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { findNodeBinary, guiBinDirs, resolveGuiPath } from '../src/gui-path.js';
+import { expandWindowsPath, findNodeBinary, guiBinDirs, resolveGuiPath } from '../src/gui-path.js';
 import { discoverCli } from '../src/discovery.js';
 import { fakeClaude, installFakeBin, tempDir } from './helpers.js';
 
@@ -58,5 +58,13 @@ describe('GUI PATH resolution', () => {
     );
     expect(dirs.some((dir) => dir.toLowerCase().includes('nodejs'))).toBe(true);
     expect(dirs.some((dir) => dir.toLowerCase().includes('\\npm'))).toBe(true);
+  });
+
+  it('expands Windows user PATH variables such as %USERPROFILE% and %APPDATA%', () => {
+    const expanded = expandWindowsPath('%USERPROFILE%\\bin;%APPDATA%\\npm;C:\\Tools', {
+      USERPROFILE: 'C:\\Users\\a',
+      APPDATA: 'C:\\Users\\a\\AppData\\Roaming',
+    });
+    expect(expanded).toBe('C:\\Users\\a\\bin;C:\\Users\\a\\AppData\\Roaming\\npm;C:\\Tools');
   });
 });

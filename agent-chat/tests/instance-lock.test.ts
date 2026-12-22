@@ -1,7 +1,8 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { startHelper } from '../src/helper.js';
-import { acquireInstanceLock, helperHealthOk, lockFilePath, pidAlive } from '../src/instance-lock.js';
+import { acquireInstanceLock, helperHealthOk, lockFilePath, pidAlive, removeStaleLock } from '../src/instance-lock.js';
 import { fakeClaude, fakeCodex, repoRoot, tempDir } from './helpers.js';
 
 describe('single-instance helper lock', () => {
@@ -27,6 +28,19 @@ describe('single-instance helper lock', () => {
     const next = acquireInstanceLock(dataDir);
     expect(next.acquired).toBe(true);
     next.release();
+  });
+
+  it('does not unlink a lock that a concurrent starter already replaced', () => {
+    const dataDir = tempDir('xpolar-lock-race-');
+    const path = lockFilePath(dataDir);
+    mkdirSync(dirname(path), { recursive: true });
+    const stale = `${JSON.stringify({ pid: 999_999_999 })}\n`;
+    const live = `${JSON.stringify({ pid: process.pid, started_at: new Date().toISOString() })}\n`;
+    writeFileSync(path, stale);
+    writeFileSync(path, live);
+    expect(removeStaleLock(path, stale)).toBe(false);
+    expect(readFileSync(path, 'utf8')).toBe(live);
+    expect(acquireInstanceLock(dataDir).acquired).toBe(false);
   });
 
   it('does not start a second helper on the same data directory', async () => {

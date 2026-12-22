@@ -345,6 +345,7 @@ function startAgentChat(data, scope) {
           IOUtils: io.IOUtils,
           PathUtils: io.PathUtils,
           rootURI: data.rootURI,
+          fetch: resolveFetch(),
           health: () => AgentChatClient.health(),
         });
         // Background auto-start: never block Zotero startup, never open a terminal.

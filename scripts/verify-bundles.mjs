@@ -20,7 +20,7 @@
 //
 // The MCP client comes from runtime/node_modules because it is only the test driver; the
 // servers under test never see that folder.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -479,7 +479,7 @@ try {
       AGENT_CHAT_PLUGIN_ROOT: pluginDir,
     });
     const first = spawn(process.execPath, [helperEntry, '--ensure'], {
-      cwd: pluginDir,
+      cwd: dataDir,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
@@ -499,7 +499,7 @@ try {
       throw new Error(`helper health did not report the four CLIs: ${JSON.stringify(body)}`);
     }
     const second = spawn(process.execPath, [helperEntry, '--ensure'], {
-      cwd: pluginDir,
+      cwd: dataDir,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
@@ -510,20 +510,52 @@ try {
     if (pairingAgain.pid !== pairing.pid || pairingAgain.port !== pairing.port) {
       throw new Error('second --ensure started a duplicate helper');
     }
-    try {
-      if (process.platform === 'win32') {
-        spawn('taskkill', ['/pid', String(pairing.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-      } else {
-        process.kill(pairing.pid, 'SIGTERM');
-      }
-    } catch {
-      // helper may already have exited
-    }
+    await stopHelperPid(pairing.pid);
   });
 } catch (error) {
   report('set-up', false, error instanceof Error ? error.message : String(error));
 } finally {
-  rmSync(work, { recursive: true, force: true });
+  await removeWorkDir(work);
+}
+
+function helperPidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function stopHelperPid(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    } else {
+      process.kill(pid, 'SIGTERM');
+    }
+  } catch {
+    // helper may already have exited
+  }
+  const started = Date.now();
+  while (helperPidAlive(pid) && Date.now() - started < 5_000) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+async function removeWorkDir(dir) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = error && error.code;
+      if (code !== 'EBUSY' && code !== 'EPERM' && code !== 'ENOTEMPTY') throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  rmSync(dir, { recursive: true, force: true });
 }
 
 // On GitHub Actions, put the result on the run's summary page so a Windows failure can be

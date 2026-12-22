@@ -23,9 +23,9 @@ async function main(): Promise<void> {
     helper = await startHelper();
   } catch (error) {
     const code = (error as { code?: string }).code;
-    if (code === 'helper_locked') {
-      helperLog('another helper is starting; exiting');
-      process.exit(0);
+    if (code === 'helper_locked' || code === 'helper_stale') {
+      helperLog(code === 'helper_stale' ? 'a different helper build is running; exiting' : 'another helper is starting; exiting');
+      process.exit(code === 'helper_stale' ? 1 : 0);
     }
     throw error;
   }

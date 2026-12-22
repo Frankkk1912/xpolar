@@ -11,8 +11,34 @@ import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // src/ensure.ts
 import { spawn } from "node:child_process";
-import { existsSync as existsSync3 } from "node:fs";
+import { existsSync as existsSync4 } from "node:fs";
 import { fileURLToPath } from "node:url";
+
+// src/helper-build.ts
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
+function hashHelperSource(contents) {
+  return createHash("sha256").update(contents).digest("hex");
+}
+function helperBuildIdFromArgv(argv = process.argv, cwd = process.cwd()) {
+  for (const arg of argv.slice(1)) {
+    if (!arg || arg.startsWith("-")) continue;
+    const path = resolve(cwd, arg);
+    try {
+      if (existsSync(path) && statSync(path).isFile()) return hashHelperSource(readFileSync(path));
+    } catch {
+    }
+  }
+  return "";
+}
+function helperBuildIdForEntry(entry) {
+  try {
+    return hashHelperSource(readFileSync(entry));
+  } catch {
+    return helperBuildIdFromArgv();
+  }
+}
 
 // src/redact.ts
 var TOKENISH = /(bearer\s+)[a-z0-9._\-]+/gi;
@@ -96,9 +122,10 @@ function defaultGeminiDir(home = homedir(), platform = process.platform) {
   return platformPath.join(home, ".gemini");
 }
 
-// src/instance-lock.ts
-import { closeSync, existsSync, openSync, readFileSync as readFileSync2, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { join } from "node:path";
+// src/pairing.ts
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { readFileSync as readFileSync2, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 // src/fs-private.ts
 import { chmodSync, mkdirSync } from "node:fs";
@@ -115,11 +142,6 @@ function chmodPrivateFile(path) {
   } catch {
   }
 }
-
-// src/pairing.ts
-import { randomBytes, timingSafeEqual } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 
 // src/version.ts
 var HELPER_VERSION = "0.14.1";
@@ -139,13 +161,14 @@ function writePairingFile(dataDir, record) {
 }
 function readPairingFile(dataDir) {
   try {
-    const parsed = JSON.parse(readFileSync(pairingFilePath(dataDir), "utf8"));
+    const parsed = JSON.parse(readFileSync2(pairingFilePath(dataDir), "utf8"));
     if (typeof parsed.port !== "number" || typeof parsed.token !== "string" || !parsed.token) return null;
     return {
       port: parsed.port,
       token: parsed.token,
       pid: typeof parsed.pid === "number" ? parsed.pid : 0,
-      helper_version: typeof parsed.helper_version === "string" ? parsed.helper_version : HELPER_VERSION
+      helper_version: typeof parsed.helper_version === "string" ? parsed.helper_version : HELPER_VERSION,
+      helper_build: typeof parsed.helper_build === "string" ? parsed.helper_build : ""
     };
   } catch {
     return null;
@@ -164,6 +187,8 @@ function extractBearer(header) {
 }
 
 // src/instance-lock.ts
+import { closeSync, existsSync as existsSync2, openSync, readFileSync as readFileSync3, renameSync, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { join } from "node:path";
 function lockFilePath(dataDir, platform = process.platform) {
   return join(agentChatDir(dataDir, platform), "helper.lock");
 }
@@ -176,13 +201,45 @@ function pidAlive(pid) {
     return false;
   }
 }
-function readLockPid(path) {
+function readLockRaw(path) {
   try {
-    const parsed = JSON.parse(readFileSync2(path, "utf8"));
+    return readFileSync3(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+function readLockPid(path) {
+  const raw = readLockRaw(path);
+  if (raw == null) return null;
+  try {
+    const parsed = JSON.parse(raw);
     return typeof parsed.pid === "number" ? parsed.pid : null;
   } catch {
     return null;
   }
+}
+function removeStaleLock(path, expectedRaw) {
+  const current = readLockRaw(path);
+  if (current == null || current !== expectedRaw) return false;
+  const tomb = `${path}.${process.pid}.${Date.now()}.stale`;
+  try {
+    renameSync(path, tomb);
+  } catch {
+    return false;
+  }
+  const moved = readLockRaw(tomb);
+  if (moved !== expectedRaw) {
+    try {
+      if (!existsSync2(path)) renameSync(tomb, path);
+    } catch {
+    }
+    return false;
+  }
+  try {
+    unlinkSync(tomb);
+  } catch {
+  }
+  return true;
 }
 function acquireInstanceLock(dataDir) {
   const dir = agentChatDir(dataDir);
@@ -195,7 +252,7 @@ function acquireInstanceLock(dataDir) {
     } catch {
     }
   };
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       const fd = openSync(path, "wx");
       try {
@@ -209,20 +266,37 @@ function acquireInstanceLock(dataDir) {
     } catch (error) {
       const code = error.code;
       if (code !== "EEXIST") throw error;
-      const holder2 = readLockPid(path);
+      const raw = readLockRaw(path);
+      const holder2 = raw == null ? null : readLockPid(path);
       if (holder2 && pidAlive(holder2)) {
         return { acquired: false, path, pid: holder2, release: () => {
         } };
       }
-      try {
-        unlinkSync(path);
-      } catch {
-      }
+      if (raw == null) continue;
+      removeStaleLock(path, raw);
     }
   }
-  const holder = existsSync(path) ? readLockPid(path) : null;
+  const holder = existsSync2(path) ? readLockPid(path) : null;
   return { acquired: false, path, pid: holder, release: () => {
   } };
+}
+async function stopHelperProcess(pid, timeoutMs = 5e3) {
+  if (!pidAlive(pid)) return;
+  try {
+    process.kill(pid, "SIGTERM");
+  } catch {
+    return;
+  }
+  const started = Date.now();
+  while (pidAlive(pid) && Date.now() - started < timeoutMs) {
+    await new Promise((resolve6) => setTimeout(resolve6, 50));
+  }
+  if (pidAlive(pid)) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+    }
+  }
 }
 async function helperHealthOk(dataDir, fetchFn = fetch) {
   const pairing = readPairingFile(dataDir);
@@ -244,7 +318,7 @@ async function helperHealthOk(dataDir, fetchFn = fetch) {
 
 // src/gui-path.ts
 import { spawnSync } from "node:child_process";
-import { existsSync as existsSync2, readdirSync } from "node:fs";
+import { existsSync as existsSync3, readdirSync } from "node:fs";
 import { homedir as homedir2 } from "node:os";
 import { posix as posix2, win32 as win322 } from "node:path";
 function pathApi(platform) {
@@ -333,8 +407,8 @@ function mergePath(parts, platform) {
   return merged.join(delim);
 }
 function probeLoginShellPath(env = process.env, platform = process.platform) {
-  if (platform === "win32") return probeWindowsUserPath();
-  const shell = (env.SHELL && existsSync2(env.SHELL) ? env.SHELL : null) || (platform === "darwin" ? "/bin/zsh" : "/bin/bash");
+  if (platform === "win32") return probeWindowsUserPath(env);
+  const shell = (env.SHELL && existsSync3(env.SHELL) ? env.SHELL : null) || (platform === "darwin" ? "/bin/zsh" : "/bin/bash");
   try {
     const result = spawnSync(shell, ["-lc", 'printf %s "$PATH"'], {
       encoding: "utf8",
@@ -349,7 +423,15 @@ function probeLoginShellPath(env = process.env, platform = process.platform) {
     return null;
   }
 }
-function probeWindowsUserPath() {
+function expandWindowsPath(value, env = process.env) {
+  return value.replace(/%([^%]+)%/g, (token, name) => {
+    const direct = env[name];
+    if (direct) return direct;
+    const found = Object.keys(env).find((key) => key.toLowerCase() === name.toLowerCase());
+    return found && env[found] ? String(env[found]) : token;
+  });
+}
+function probeWindowsUserPath(env = process.env) {
   try {
     const result = spawnSync("reg", ["query", "HKCU\\Environment", "/v", "Path"], {
       encoding: "utf8",
@@ -358,7 +440,8 @@ function probeWindowsUserPath() {
     });
     if (result.status !== 0) return null;
     const match = /Path\s+REG_(?:EXPAND_)?SZ\s+(.+)$/im.exec(result.stdout || "");
-    return match?.[1]?.trim() || null;
+    const raw = match?.[1]?.trim() || "";
+    return raw ? expandWindowsPath(raw, env) : null;
   } catch {
     return null;
   }
@@ -379,27 +462,6 @@ function applyGuiPath(env = process.env, options = {}) {
   if ((options.platform ?? process.platform) === "win32") env.Path = resolved;
   return resolved;
 }
-function nodeBinaryNames(platform) {
-  return platform === "win32" ? ["node.exe", "node.cmd", "node"] : ["node"];
-}
-function findNodeBinary(options = {}) {
-  const env = options.env ?? process.env;
-  const platform = options.platform ?? process.platform;
-  const home = options.home ?? homedir2();
-  const joinPath = pathApi(platform).join;
-  if (options.overridePath && existsSync2(options.overridePath)) return options.overridePath;
-  const explicit = env.AGENT_CHAT_NODE_PATH?.trim();
-  if (explicit && existsSync2(explicit)) return explicit;
-  const pathValue = resolveGuiPath({ ...options, env, platform, home });
-  for (const dir of pathValue.split(pathDelimiter(platform))) {
-    if (!dir) continue;
-    for (const name of nodeBinaryNames(platform)) {
-      const candidate = joinPath(dir, name);
-      if (existsSync2(candidate)) return candidate;
-    }
-  }
-  return null;
-}
 
 // src/ensure.ts
 var ENSURE_TIMEOUT_MS = 15e3;
@@ -407,22 +469,43 @@ async function waitForHelper(dataDir, timeoutMs = ENSURE_TIMEOUT_MS) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     if (await helperHealthOk(dataDir)) return true;
-    await new Promise((resolve5) => setTimeout(resolve5, 150));
+    await new Promise((resolve6) => setTimeout(resolve6, 150));
   }
   return helperHealthOk(dataDir);
+}
+function runningHelperMatches(dataDir, expectedBuild) {
+  const pairing = readPairingFile(dataDir);
+  if (!pairing) return false;
+  if (pairing.helper_version !== HELPER_VERSION) return false;
+  if (!expectedBuild || pairing.helper_build !== expectedBuild) return false;
+  return true;
+}
+async function replaceStaleHelper(dataDir, expectedBuild) {
+  if (!await helperHealthOk(dataDir)) return false;
+  if (runningHelperMatches(dataDir, expectedBuild)) return true;
+  const pairing = readPairingFile(dataDir);
+  helperLog("running helper does not match this bundle; replacing it");
+  if (pairing?.pid && pidAlive(pairing.pid)) await stopHelperProcess(pairing.pid);
+  const started = Date.now();
+  while (Date.now() - started < 5e3) {
+    if (!await helperHealthOk(dataDir)) return false;
+    await new Promise((resolve6) => setTimeout(resolve6, 50));
+  }
+  return false;
 }
 async function ensureHelper(options = {}) {
   const env = options.env ?? process.env;
   applyGuiPath(env, { probeUserPath: env.AGENT_CHAT_SKIP_LOGIN_PATH !== "1" });
   const dataDir = options.dataDir ?? defaultDataDir(env);
-  if (await helperHealthOk(dataDir)) {
+  const entry = options.entry ?? fileURLToPath(import.meta.url);
+  const expectedBuild = helperBuildIdForEntry(entry);
+  if (await replaceStaleHelper(dataDir, expectedBuild)) {
     return { ok: true, alreadyRunning: true };
   }
-  const nodePath = findNodeBinary({ env }) ?? process.execPath;
-  if (!nodePath || !existsSync3(nodePath)) {
+  const nodePath = process.execPath;
+  if (!nodePath || !existsSync4(nodePath)) {
     return { ok: false, alreadyRunning: false, reason: "node_missing", nodePath: null };
   }
-  const entry = options.entry ?? fileURLToPath(import.meta.url);
   if (options.spawnDetached !== false && env.AGENT_CHAT_HELPER_CHILD !== "1") {
     const child = spawn(nodePath, [...process.execArgv, entry], {
       detached: true,
@@ -431,6 +514,7 @@ async function ensureHelper(options = {}) {
       env: {
         ...env,
         AGENT_CHAT_HELPER_CHILD: "1",
+        AGENT_CHAT_NODE_PATH: nodePath,
         LITERATURE_ZOTERO_MCP_DATA_DIR: env.LITERATURE_ZOTERO_MCP_DATA_DIR || dataDir
       }
     });
@@ -4671,9 +4755,9 @@ import { homedir as homedir4 } from "node:os";
 import { join as join4 } from "node:path";
 
 // src/cli-home.ts
-import { existsSync as existsSync4, lstatSync, realpathSync } from "node:fs";
+import { existsSync as existsSync5, lstatSync, realpathSync } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { resolve } from "node:path";
+import { resolve as resolve2 } from "node:path";
 var CliHomeError = class extends Error {
   constructor(message) {
     super(message);
@@ -4684,12 +4768,12 @@ function resolvedOrSelf(path) {
   try {
     return realpathSync(path);
   } catch {
-    return resolve(path);
+    return resolve2(path);
   }
 }
 function assertDedicatedCliHome(options) {
   const home = options.home ?? homedir3();
-  if (!existsSync4(options.dedicated)) {
+  if (!existsSync5(options.dedicated)) {
     throw new CliHomeError(`dedicated ${options.label} is missing`);
   }
   const stat2 = lstatSync(options.dedicated);
@@ -4712,22 +4796,22 @@ import { writeFileSync as writeFileSync3 } from "node:fs";
 import { join as join3 } from "node:path";
 
 // src/plugin-root.ts
-import { existsSync as existsSync5 } from "node:fs";
-import { dirname as dirname2, join as join2, resolve as resolve2 } from "node:path";
+import { existsSync as existsSync6 } from "node:fs";
+import { dirname as dirname2, join as join2, resolve as resolve3 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 function zoteroBundlePath(pluginRoot) {
   return join2(pluginRoot, "runtime", "bundle", "index.mjs");
 }
 function mcpReady(pluginRoot) {
-  return Boolean(pluginRoot && existsSync5(zoteroBundlePath(pluginRoot)));
+  return Boolean(pluginRoot && existsSync6(zoteroBundlePath(pluginRoot)));
 }
 function looksLikePluginRoot(dir) {
-  return existsSync5(zoteroBundlePath(dir));
+  return existsSync6(zoteroBundlePath(dir));
 }
 function discoverPluginRoot(env = process.env, startDir = dirname2(fileURLToPath2(import.meta.url))) {
   const explicit = env.AGENT_CHAT_PLUGIN_ROOT?.trim() || env.XPOLAR_PLUGIN_ROOT?.trim();
-  if (explicit && looksLikePluginRoot(explicit)) return resolve2(explicit);
-  let dir = resolve2(startDir);
+  if (explicit && looksLikePluginRoot(explicit)) return resolve3(explicit);
+  let dir = resolve3(startDir);
   for (let i = 0; i < 8; i += 1) {
     if (looksLikePluginRoot(dir)) return dir;
     const parent = dirname2(dir);
@@ -4792,7 +4876,7 @@ function prepareDedicatedCursorConfig(options) {
 }
 
 // src/discovery.ts
-import { accessSync, constants, existsSync as existsSync6, statSync } from "node:fs";
+import { accessSync, constants, existsSync as existsSync7, statSync as statSync2 } from "node:fs";
 import { homedir as homedir5 } from "node:os";
 import { posix as posix3, win32 as win323 } from "node:path";
 function pathApi2(platform) {
@@ -4814,7 +4898,7 @@ function binaryNames(id, platform) {
 }
 function isExecutable(path, platform) {
   try {
-    if (!existsSync6(path) || !statSync(path).isFile()) return false;
+    if (!existsSync7(path) || !statSync2(path).isFile()) return false;
     if (platform === "win32") return true;
     if (/\.(?:mjs|cjs|js)$/i.test(path)) return true;
     accessSync(path, constants.X_OK);
@@ -4907,7 +4991,7 @@ function discoverCli(options) {
 }
 
 // src/grok-home.ts
-import { copyFileSync, existsSync as existsSync7, lstatSync as lstatSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync5 } from "node:fs";
+import { copyFileSync, existsSync as existsSync8, lstatSync as lstatSync2, unlinkSync as unlinkSync2, writeFileSync as writeFileSync5 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
 import { join as join5 } from "node:path";
 
@@ -5028,10 +5112,10 @@ function prepareDedicatedGrokHome(options) {
   assertDedicatedGrokHome(grokHome, home);
   const sourceAuth = join5(defaultGrokHome(home), "auth.json");
   const destAuth = join5(grokHome, "auth.json");
-  if (existsSync7(sourceAuth) && lstatSync2(sourceAuth).isFile()) {
+  if (existsSync8(sourceAuth) && lstatSync2(sourceAuth).isFile()) {
     copyFileSync(sourceAuth, destAuth);
     chmodPrivateFile(destAuth);
-  } else if (existsSync7(destAuth)) {
+  } else if (existsSync8(destAuth)) {
     unlinkSync2(destAuth);
   }
   const configPath = join5(grokHome, "config.toml");
@@ -5074,7 +5158,7 @@ function buildTurnPrompt(ctx) {
 
 // src/spawn.ts
 import { spawn as spawn2 } from "node:child_process";
-import { existsSync as existsSync8 } from "node:fs";
+import { existsSync as existsSync9 } from "node:fs";
 import { extname } from "node:path";
 var BATCH = /\.(?:cmd|bat)$/i;
 var CMD_META = /[\s\t"&|<>^()!%]/;
@@ -5089,7 +5173,7 @@ function cmdCommandLine(command, args) {
   return `"${[command, ...args].map((arg) => quoteCmdArg(arg)).join(" ")}"`;
 }
 function resolveSpawn(command, args) {
-  if (SCRIPT.test(command) || existsSync8(command) && SCRIPT.test(extname(command))) {
+  if (SCRIPT.test(command) || existsSync9(command) && SCRIPT.test(extname(command))) {
     return { command: process.execPath, args: [command, ...args], verbatim: false };
   }
   if (process.platform !== "win32") {
@@ -5146,7 +5230,7 @@ function killProcessTree(child, graceMs = 400) {
 
 // src/run-cli.ts
 function runCli(command, args, options = {}) {
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve6, reject) => {
     const child = spawnStreaming(command, args, {
       cwd: options.cwd,
       env: options.env,
@@ -5171,7 +5255,7 @@ function runCli(command, args, options = {}) {
     });
     child.on("close", (status) => {
       clearTimeout(timer);
-      resolve5({ status, stdout, stderr });
+      resolve6({ status, stdout, stderr });
     });
   });
 }
@@ -5382,7 +5466,7 @@ function parseJsonLine(line) {
 
 // src/adapters/stream-turn.ts
 function runStreamingTurn(options) {
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve6, reject) => {
     const child = spawnStreaming(options.command, options.args, {
       cwd: options.cwd,
       env: options.env
@@ -5404,7 +5488,7 @@ function runStreamingTurn(options) {
       if (settled) return;
       settled = true;
       options.setCancel(null);
-      resolve5({ finalText, structured });
+      resolve6({ finalText, structured });
     };
     options.setCancel(() => fail(Object.assign(new Error("cancelled"), { code: "cancelled" })));
     const whole = setTimeout(
@@ -5688,7 +5772,7 @@ ${result.stderr}`) };
       activeCancel?.();
     },
     startTurn(turn) {
-      return new Promise((resolve5, reject) => {
+      return new Promise((resolve6, reject) => {
         const path = resolvePath();
         if (!path) {
           reject(Object.assign(new Error("Claude Code is not installed"), { code: "cli_missing" }));
@@ -5742,7 +5826,7 @@ ${result.stderr}`) };
           if (settled) return;
           settled = true;
           activeCancel = null;
-          resolve5({ finalText, structured });
+          resolve6({ finalText, structured });
         };
         activeCancel = () => fail(Object.assign(new Error("cancelled"), { code: "cancelled" }));
         const whole = setTimeout(() => fail(Object.assign(new Error("turn timeout"), { code: "timeout" })), turn.timeoutMs);
@@ -5799,9 +5883,9 @@ ${result.stderr}`) };
 import { homedir as homedir9 } from "node:os";
 
 // src/codex-home.ts
-import { copyFileSync as copyFileSync2, existsSync as existsSync9, lstatSync as lstatSync3, readFileSync as readFileSync3, realpathSync as realpathSync2, writeFileSync as writeFileSync8 } from "node:fs";
+import { copyFileSync as copyFileSync2, existsSync as existsSync10, lstatSync as lstatSync3, readFileSync as readFileSync4, realpathSync as realpathSync2, writeFileSync as writeFileSync8 } from "node:fs";
 import { homedir as homedir8 } from "node:os";
-import { join as join8, resolve as resolve3 } from "node:path";
+import { join as join8, resolve as resolve4 } from "node:path";
 var CodexHomeError = class extends Error {
   constructor(message) {
     super(message);
@@ -5840,11 +5924,11 @@ function resolvedOrSelf2(path) {
   try {
     return realpathSync2(path);
   } catch {
-    return resolve3(path);
+    return resolve4(path);
   }
 }
 function assertDedicatedCodexHome(codexHome, home = homedir8()) {
-  if (!existsSync9(codexHome)) {
+  if (!existsSync10(codexHome)) {
     throw new CodexHomeError("dedicated CODEX_HOME is missing");
   }
   const stat2 = lstatSync3(codexHome);
@@ -5865,7 +5949,7 @@ function prepareDedicatedCodexHome(options) {
   const defaultHome = defaultCodexHome(home);
   const sourceAuth = join8(defaultHome, "auth.json");
   const destAuth = join8(codexHome, "auth.json");
-  if (existsSync9(sourceAuth) && lstatSync3(sourceAuth).isFile()) {
+  if (existsSync10(sourceAuth) && lstatSync3(sourceAuth).isFile()) {
     copyFileSync2(sourceAuth, destAuth);
     chmodPrivateFile(destAuth);
   }
@@ -5985,7 +6069,7 @@ ${result.stderr}`) };
       activeCancel?.();
     },
     startTurn(turn) {
-      return new Promise((resolve5, reject) => {
+      return new Promise((resolve6, reject) => {
         const path = resolvePath();
         if (!path) {
           reject(Object.assign(new Error("Codex CLI is not installed"), { code: "cli_missing" }));
@@ -6021,7 +6105,7 @@ ${result.stderr}`) };
           if (settled) return;
           settled = true;
           activeCancel = null;
-          resolve5({ finalText });
+          resolve6({ finalText });
         };
         activeCancel = () => fail(Object.assign(new Error("cancelled"), { code: "cancelled" }));
         const whole = setTimeout(() => fail(Object.assign(new Error("turn timeout"), { code: "timeout" })), turn.timeoutMs);
@@ -6082,7 +6166,7 @@ import { homedir as homedir11 } from "node:os";
 import { join as join10 } from "node:path";
 
 // src/gemini-home.ts
-import { copyFileSync as copyFileSync3, existsSync as existsSync10, lstatSync as lstatSync4, readFileSync as readFileSync4, unlinkSync as unlinkSync3, writeFileSync as writeFileSync9 } from "node:fs";
+import { copyFileSync as copyFileSync3, existsSync as existsSync11, lstatSync as lstatSync4, readFileSync as readFileSync5, unlinkSync as unlinkSync3, writeFileSync as writeFileSync9 } from "node:fs";
 import { homedir as homedir10 } from "node:os";
 import { join as join9 } from "node:path";
 var GEMINI_AUTH_FILES = ["oauth_creds.json", "google_accounts.json", "gemini-credentials.json"];
@@ -6130,7 +6214,7 @@ function buildGeminiSettings(options) {
 }
 function readSelectedAuthType(settingsPath) {
   try {
-    const parsed = JSON.parse(readFileSync4(settingsPath, "utf8"));
+    const parsed = JSON.parse(readFileSync5(settingsPath, "utf8"));
     return typeof parsed.security?.auth?.selectedType === "string" ? parsed.security.auth.selectedType : void 0;
   } catch {
     return void 0;
@@ -6155,14 +6239,14 @@ function prepareDedicatedGeminiHome(options) {
   for (const name of GEMINI_AUTH_FILES) {
     const source = join9(userGemini, name);
     const dest = join9(settingsDir, name);
-    if (existsSync10(source) && lstatSync4(source).isFile()) {
+    if (existsSync11(source) && lstatSync4(source).isFile()) {
       copyFileSync3(source, dest);
       chmodPrivateFile(dest);
-    } else if (existsSync10(dest)) {
+    } else if (existsSync11(dest)) {
       unlinkSync3(dest);
     }
   }
-  const selectedAuthType = existsSync10(join9(userGemini, "settings.json")) ? readSelectedAuthType(join9(userGemini, "settings.json")) : void 0;
+  const selectedAuthType = existsSync11(join9(userGemini, "settings.json")) ? readSelectedAuthType(join9(userGemini, "settings.json")) : void 0;
   const settingsPath = join9(settingsDir, "settings.json");
   writeFileSync9(
     settingsPath,
@@ -6178,7 +6262,7 @@ function geminiHasLoginMaterial(geminiHome, env = process.env) {
     return true;
   }
   const settingsDir = geminiSettingsDir(geminiHome);
-  return GEMINI_AUTH_FILES.some((name) => existsSync10(join9(settingsDir, name)));
+  return GEMINI_AUTH_FILES.some((name) => existsSync11(join9(settingsDir, name)));
 }
 
 // src/adapters/gemini-parse.ts
@@ -6438,9 +6522,9 @@ function parseTurnRequest(body) {
 
 // src/reviews.ts
 import { spawn as spawn3 } from "node:child_process";
-import { existsSync as existsSync11 } from "node:fs";
+import { existsSync as existsSync12 } from "node:fs";
 import { lstat, readdir, readFile, stat } from "node:fs/promises";
-import { basename, isAbsolute, join as join11, resolve as resolve4, sep } from "node:path";
+import { basename, isAbsolute, join as join11, resolve as resolve5, sep } from "node:path";
 var REVIEW_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 var REVIEW_ITEM_KEY = /^[A-Z0-9]{1,16}$/;
 var REVIEW_LIBRARY_DIR = /^(user|group)-(\d+)$/;
@@ -6459,8 +6543,8 @@ function emptyFile() {
   return { exists: false, path: null, name: null, mtime_ms: null, size: null };
 }
 function insideRoot(root, target) {
-  const resolvedRoot = resolve4(root);
-  const resolvedTarget = resolve4(target);
+  const resolvedRoot = resolve5(root);
+  const resolvedTarget = resolve5(target);
   const prefix = resolvedRoot.endsWith(sep) ? resolvedRoot : resolvedRoot + sep;
   return resolvedTarget === resolvedRoot || resolvedTarget.startsWith(prefix);
 }
@@ -6631,7 +6715,7 @@ async function listReviewArtifacts(query) {
   if (!query.dataDir || !isAbsolute(query.dataDir)) {
     throw new ReviewRequestError("invalid_path", "Data directory must be an absolute path.");
   }
-  const dataDir = resolve4(query.dataDir);
+  const dataDir = resolve5(query.dataDir);
   const itemKey = query.itemKey === void 0 ? void 0 : assertSafeItemKey(query.itemKey);
   const slug = query.slug === void 0 ? void 0 : assertSafeSlug(query.slug);
   if (query.libraryType && query.libraryType !== "user" && query.libraryType !== "group") {
@@ -6674,11 +6758,11 @@ async function listReviewArtifacts(query) {
 function runtimeCli(pluginRoot) {
   const tsx = join11(pluginRoot, "runtime", "node_modules", "tsx", "dist", "cli.mjs");
   const source = join11(pluginRoot, "runtime", "src", "index.ts");
-  if (existsSync11(tsx) && existsSync11(source)) {
+  if (existsSync12(tsx) && existsSync12(source)) {
     return { command: process.execPath, args: [tsx, source], cwd: join11(pluginRoot, "runtime") };
   }
   const bundle = join11(pluginRoot, "runtime", "bundle", "index.mjs");
-  if (existsSync11(bundle)) {
+  if (existsSync12(bundle)) {
     return { command: process.execPath, args: [bundle], cwd: pluginRoot };
   }
   return null;
@@ -6710,9 +6794,9 @@ var refreshReviewViaRuntime = async (input) => {
   const stderr = [];
   child.stdout.on("data", (chunk) => stdout.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
   child.stderr.on("data", (chunk) => stderr.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
-  const code = await new Promise((resolve5, reject) => {
+  const code = await new Promise((resolve6, reject) => {
     child.once("error", reject);
-    child.once("close", (status) => resolve5(status ?? 1));
+    child.once("close", (status) => resolve6(status ?? 1));
   });
   const text = Buffer.concat(stdout).toString("utf8").trim();
   let parsed = null;
@@ -6734,8 +6818,8 @@ function createSlugLock() {
     const previous = tails.get(key) ?? Promise.resolve();
     let release = () => {
     };
-    const current = new Promise((resolve5) => {
-      release = resolve5;
+    const current = new Promise((resolve6) => {
+      release = resolve6;
     });
     const chained = previous.then(() => current);
     tails.set(key, chained);
@@ -6838,7 +6922,12 @@ function createHelperServer(options) {
           options.pluginRoot,
           { refresh }
         );
-        sendJson(res, 200, health);
+        sendJson(res, 200, { ...health, helper_build: options.helperBuild ?? "" });
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/v1/shutdown") {
+        sendJson(res, 200, { ok: true });
+        options.requestShutdown?.();
         return;
       }
       if (req.method === "GET" && url.pathname === "/v1/reviews") {
@@ -7038,7 +7127,7 @@ function createHelperServer(options) {
   return server;
 }
 function listenLoopback(server, port = 0) {
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve6, reject) => {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () => {
       const address = server.address();
@@ -7046,16 +7135,16 @@ function listenLoopback(server, port = 0) {
         reject(new Error("helper did not bind a TCP port"));
         return;
       }
-      resolve5(address.port);
+      resolve6(address.port);
     });
   });
 }
 
 // src/settings.ts
-import { readFileSync as readFileSync5 } from "node:fs";
+import { readFileSync as readFileSync6 } from "node:fs";
 function readHelperSettings(dataDir) {
   try {
-    const parsed = JSON.parse(readFileSync5(settingsFilePath(dataDir), "utf8"));
+    const parsed = JSON.parse(readFileSync6(settingsFilePath(dataDir), "utf8"));
     return {
       claude_path: typeof parsed.claude_path === "string" ? parsed.claude_path : void 0,
       codex_path: typeof parsed.codex_path === "string" ? parsed.codex_path : void 0,
@@ -7073,21 +7162,33 @@ async function startHelper(options = {}) {
   applyGuiPath(env, { probeUserPath: env.AGENT_CHAT_SKIP_LOGIN_PATH !== "1" });
   const dataDir = options.dataDir ?? defaultDataDir(env);
   ensurePrivateDir(agentChatDir(dataDir));
+  const helperBuild = helperBuildIdFromArgv();
   if (await helperHealthOk(dataDir)) {
-    helperLog("helper already running; leaving the existing instance in place");
-    return {
-      port: 0,
-      token: "",
-      dataDir,
-      server: null,
-      alreadyRunning: true,
-      close: async () => {
-      }
-    };
+    const pairing = readPairingFile(dataDir);
+    const sameBuild = !!helperBuild && pairing?.helper_build === helperBuild && pairing.helper_version === HELPER_VERSION;
+    if (sameBuild) {
+      helperLog("helper already running; leaving the existing instance in place");
+      return {
+        port: 0,
+        token: "",
+        dataDir,
+        server: null,
+        alreadyRunning: true,
+        close: async () => {
+        }
+      };
+    }
+    helperLog("running helper does not match this bundle; refusing to reuse it");
+    throw Object.assign(new Error("A different helper build is already running."), { code: "helper_stale" });
   }
   const lock = acquireInstanceLock(dataDir);
   if (!lock.acquired) {
     if (await helperHealthOk(dataDir)) {
+      const pairing = readPairingFile(dataDir);
+      const sameBuild = !!helperBuild && pairing?.helper_build === helperBuild && pairing.helper_version === HELPER_VERSION;
+      if (!sameBuild) {
+        throw Object.assign(new Error("A different helper build is already running."), { code: "helper_stale" });
+      }
       return {
         port: 0,
         token: "",
@@ -7138,17 +7239,25 @@ async function startHelper(options = {}) {
     turnTimeoutMs: options.turnTimeoutMs ?? Number(env.AGENT_CHAT_TURN_TIMEOUT_MS ?? 18e4),
     firstTokenTimeoutMs: options.firstTokenTimeoutMs ?? Number(env.AGENT_CHAT_FIRST_TOKEN_TIMEOUT_MS ?? 6e4),
     refreshReview: options.refreshReview,
-    healthCacheTtlMs: options.healthCacheTtlMs ?? Number(env.AGENT_CHAT_HEALTH_TTL_MS ?? 15e3)
+    healthCacheTtlMs: options.healthCacheTtlMs ?? Number(env.AGENT_CHAT_HEALTH_TTL_MS ?? 15e3),
+    helperBuild,
+    requestShutdown: () => {
+      void closeHelper();
+    }
   });
   const port = await listenLoopback(server);
-  writePairingFile(dataDir, { port, token, pid: process.pid, helper_version: HELPER_VERSION });
-  helperLog(`listening on 127.0.0.1:${port}`, [token]);
-  return {
+  writePairingFile(dataDir, {
     port,
     token,
-    dataDir,
-    server,
-    close: () => new Promise((resolve5, reject) => {
+    pid: process.pid,
+    helper_version: HELPER_VERSION,
+    helper_build: helperBuild
+  });
+  helperLog(`listening on 127.0.0.1:${port}`, [token]);
+  let closing = null;
+  const closeHelper = () => {
+    if (closing) return closing;
+    closing = new Promise((resolve6, reject) => {
       adapters.claude.cancel();
       adapters.codex.cancel();
       adapters.agent.cancel();
@@ -7160,9 +7269,17 @@ async function startHelper(options = {}) {
         } catch {
         }
         if (error) reject(error);
-        else resolve5();
+        else resolve6();
       });
-    })
+    });
+    return closing;
+  };
+  return {
+    port,
+    token,
+    dataDir,
+    server,
+    close: closeHelper
   };
 }
 
@@ -7184,9 +7301,9 @@ async function main() {
     helper = await startHelper();
   } catch (error) {
     const code = error.code;
-    if (code === "helper_locked") {
-      helperLog("another helper is starting; exiting");
-      process.exit(0);
+    if (code === "helper_locked" || code === "helper_stale") {
+      helperLog(code === "helper_stale" ? "a different helper build is running; exiting" : "another helper is starting; exiting");
+      process.exit(code === "helper_stale" ? 1 : 0);
     }
     throw error;
   }

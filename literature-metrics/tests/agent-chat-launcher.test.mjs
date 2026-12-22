@@ -74,12 +74,20 @@ test("ensureStarted copies the bundled helper, spawns it hidden, and waits for h
 
 test("ensureStarted is a no-op when the helper is already healthy", async () => {
   const { LiteratureAgentChatLauncher } = load();
+  const bundled = "export default 1;\n";
   let spawned = 0;
   const launcher = LiteratureAgentChatLauncher.create({
     dataDir: "/data",
     join: (...parts) => parts.join("/"),
     exists: async () => true,
-    health: async () => ({ state: "ready" }),
+    readBundledHelper: async () => bundled,
+    health: async () => ({
+      state: "ready",
+      health: {
+        helper_version: LiteratureAgentChatLauncher.HELPER_VERSION,
+        helper_build: LiteratureAgentChatLauncher.sha256Hex(bundled),
+      },
+    }),
     spawnHelper: async () => { spawned += 1; },
   });
   const result = await launcher.ensureStarted();
@@ -88,8 +96,85 @@ test("ensureStarted is a no-op when the helper is already healthy", async () => 
   assert.equal(spawned, 0);
 });
 
+test("ensureStarted replaces a healthy helper whose build does not match the bundled helper", async () => {
+  const { LiteratureAgentChatLauncher } = load();
+  const bundled = "export default 2;\n";
+  let stopped = 0;
+  let spawned = 0;
+  let runningBuild = "old-build";
+  const launcher = LiteratureAgentChatLauncher.create({
+    dataDir: "/data",
+    join: (...parts) => parts.join("/"),
+    exists: async (path) => path === "/usr/local/bin/node" || path.endsWith("index.mjs"),
+    findNode: async () => "/usr/local/bin/node",
+    readBundledHelper: async () => bundled,
+    writeHelper: async () => {},
+    stopHelper: async () => { stopped += 1; runningBuild = ""; },
+    spawnHelper: async () => {
+      spawned += 1;
+      runningBuild = LiteratureAgentChatLauncher.sha256Hex(bundled);
+    },
+    health: async () => (runningBuild
+      ? {
+        state: "ready",
+        health: { helper_version: "0.14.1", helper_build: runningBuild },
+      }
+      : { state: "helper_down" }),
+  });
+  const result = await launcher.ensureStarted({ timeoutMs: 1000 });
+  assert.equal(result.ok, true);
+  assert.equal(result.alreadyRunning, false);
+  assert.equal(stopped, 1);
+  assert.equal(spawned, 1);
+});
+
 test("Node version gate rejects 22.12 and accepts 22.13", () => {
   const { LiteratureAgentChatLauncher } = load();
   assert.equal(LiteratureAgentChatLauncher.nodeVersionOk(LiteratureAgentChatLauncher.parseNodeVersion("v22.12.0")), false);
   assert.equal(LiteratureAgentChatLauncher.nodeVersionOk(LiteratureAgentChatLauncher.parseNodeVersion("v22.13.0")), true);
+});
+
+test("helper sha256 matches Node crypto for the bundled source", async () => {
+  const { createHash } = await import("node:crypto");
+  const { LiteratureAgentChatLauncher } = load();
+  const sourceText = "export const helper = '更新';\n";
+  assert.equal(
+    LiteratureAgentChatLauncher.sha256Hex(sourceText),
+    createHash("sha256").update(sourceText, "utf8").digest("hex"),
+  );
+});
+
+test("ensureStarted skips an older Node and uses a later candidate", async () => {
+  const { LiteratureAgentChatLauncher } = load();
+  const versions = {
+    "/usr/bin/node": "v20.11.0",
+    "/Users/alice/.nvm/versions/node/v22.14.0/bin/node": "v22.14.0",
+  };
+  let spawned = null;
+  let running = false;
+  const launcher = LiteratureAgentChatLauncher.create({
+    dataDir: "/data",
+    home: "/Users/alice",
+    isWin: false,
+    env: (key) => (key === "PATH" ? "/usr/bin:/bin" : ""),
+    join: (...parts) => parts.join("/").replace(/\/+/g, "/"),
+    listDir: () => ["v20.11.0", "v22.14.0"],
+    exists: async (path) => path in versions || path.endsWith("index.mjs"),
+    nodeVersion: async (path) => versions[path] || "",
+    readBundledHelper: async () => "export default 1;\n",
+    writeHelper: async () => {},
+    spawnHelper: async (plan) => { spawned = plan; running = true; },
+    health: async () => (running ? { state: "ready" } : { state: "helper_down" }),
+  });
+  const result = await launcher.ensureStarted({ timeoutMs: 1000 });
+  assert.equal(result.ok, true);
+  assert.equal(spawned.nodePath, "/Users/alice/.nvm/versions/node/v22.14.0/bin/node");
+});
+
+test("launcher reads the packaged helper with the injected fetch fallback", () => {
+  const launcher = source("src/agent-chat-launcher.js");
+  const bootstrap = source("bootstrap.js");
+  assert.match(launcher, /input\.fetch/);
+  assert.match(launcher, /getMainWindow/);
+  assert.match(bootstrap, /LiteratureAgentChatLauncher\.createDesktop\(\{[\s\S]*fetch: resolveFetch\(\)/);
 });

@@ -115,7 +115,7 @@ export function probeLoginShellPath(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform | string = process.platform,
 ): string | null {
-  if (platform === 'win32') return probeWindowsUserPath();
+  if (platform === 'win32') return probeWindowsUserPath(env);
   const shell = (env.SHELL && existsSync(env.SHELL) ? env.SHELL : null)
     || (platform === 'darwin' ? '/bin/zsh' : '/bin/bash');
   try {
@@ -133,7 +133,17 @@ export function probeLoginShellPath(
   }
 }
 
-function probeWindowsUserPath(): string | null {
+/** Expand `%VAR%` entries from a Windows user PATH. Unknown names stay unchanged. */
+export function expandWindowsPath(value: string, env: NodeJS.ProcessEnv = process.env): string {
+  return value.replace(/%([^%]+)%/g, (token, name: string) => {
+    const direct = env[name];
+    if (direct) return direct;
+    const found = Object.keys(env).find((key) => key.toLowerCase() === name.toLowerCase());
+    return found && env[found] ? String(env[found]) : token;
+  });
+}
+
+export function probeWindowsUserPath(env: NodeJS.ProcessEnv = process.env): string | null {
   try {
     const result = spawnSync('reg', ['query', 'HKCU\\Environment', '/v', 'Path'], {
       encoding: 'utf8',
@@ -142,7 +152,8 @@ function probeWindowsUserPath(): string | null {
     });
     if (result.status !== 0) return null;
     const match = /Path\s+REG_(?:EXPAND_)?SZ\s+(.+)$/im.exec(result.stdout || '');
-    return match?.[1]?.trim() || null;
+    const raw = match?.[1]?.trim() || '';
+    return raw ? expandWindowsPath(raw, env) : null;
   } catch {
     return null;
   }

@@ -2,10 +2,13 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { helperBuildIdForEntry } from './helper-build.js';
 import { helperLog } from './log.js';
 import { defaultDataDir } from './paths.js';
-import { helperHealthOk } from './instance-lock.js';
-import { applyGuiPath, findNodeBinary } from './gui-path.js';
+import { readPairingFile } from './pairing.js';
+import { helperHealthOk, pidAlive, stopHelperProcess } from './instance-lock.js';
+import { applyGuiPath } from './gui-path.js';
+import { HELPER_VERSION } from './version.js';
 
 export const ENSURE_TIMEOUT_MS = 15_000;
 
@@ -25,6 +28,28 @@ export async function waitForHelper(dataDir: string, timeoutMs = ENSURE_TIMEOUT_
   return helperHealthOk(dataDir);
 }
 
+export function runningHelperMatches(dataDir: string, expectedBuild: string): boolean {
+  const pairing = readPairingFile(dataDir);
+  if (!pairing) return false;
+  if (pairing.helper_version !== HELPER_VERSION) return false;
+  if (!expectedBuild || pairing.helper_build !== expectedBuild) return false;
+  return true;
+}
+
+export async function replaceStaleHelper(dataDir: string, expectedBuild: string): Promise<boolean> {
+  if (!(await helperHealthOk(dataDir))) return false;
+  if (runningHelperMatches(dataDir, expectedBuild)) return true;
+  const pairing = readPairingFile(dataDir);
+  helperLog('running helper does not match this bundle; replacing it');
+  if (pairing?.pid && pidAlive(pairing.pid)) await stopHelperProcess(pairing.pid);
+  const started = Date.now();
+  while (Date.now() - started < 5_000) {
+    if (!(await helperHealthOk(dataDir))) return false;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return false;
+}
+
 export async function ensureHelper(options: {
   dataDir?: string;
   env?: NodeJS.ProcessEnv;
@@ -35,14 +60,16 @@ export async function ensureHelper(options: {
   const env = options.env ?? process.env;
   applyGuiPath(env, { probeUserPath: env.AGENT_CHAT_SKIP_LOGIN_PATH !== '1' });
   const dataDir = options.dataDir ?? defaultDataDir(env);
-  if (await helperHealthOk(dataDir)) {
+  const entry = options.entry ?? fileURLToPath(import.meta.url);
+  const expectedBuild = helperBuildIdForEntry(entry);
+  if (await replaceStaleHelper(dataDir, expectedBuild)) {
     return { ok: true, alreadyRunning: true };
   }
-  const nodePath = findNodeBinary({ env }) ?? process.execPath;
+  // The process already running --ensure is the Node the caller version-checked.
+  const nodePath = process.execPath;
   if (!nodePath || !existsSync(nodePath)) {
     return { ok: false, alreadyRunning: false, reason: 'node_missing', nodePath: null };
   }
-  const entry = options.entry ?? fileURLToPath(import.meta.url);
   if (options.spawnDetached !== false && env.AGENT_CHAT_HELPER_CHILD !== '1') {
     const child = spawn(nodePath, [...process.execArgv, entry], {
       detached: true,
@@ -51,6 +78,7 @@ export async function ensureHelper(options: {
       env: {
         ...env,
         AGENT_CHAT_HELPER_CHILD: '1',
+        AGENT_CHAT_NODE_PATH: nodePath,
         LITERATURE_ZOTERO_MCP_DATA_DIR: env.LITERATURE_ZOTERO_MCP_DATA_DIR || dataDir,
       },
     });

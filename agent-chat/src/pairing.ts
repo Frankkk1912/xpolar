@@ -10,6 +10,7 @@ export interface PairingRecord {
   token: string;
   pid: number;
   helper_version: string;
+  helper_build: string;
 }
 
 export function createPairingToken(): string {
@@ -33,6 +34,7 @@ export function readPairingFile(dataDir: string): PairingRecord | null {
       token: parsed.token,
       pid: typeof parsed.pid === 'number' ? parsed.pid : 0,
       helper_version: typeof parsed.helper_version === 'string' ? parsed.helper_version : HELPER_VERSION,
+      helper_build: typeof parsed.helper_build === 'string' ? parsed.helper_build : '',
     };
   } catch {
     return null;

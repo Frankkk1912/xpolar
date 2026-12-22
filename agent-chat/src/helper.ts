@@ -6,10 +6,11 @@ import { createCodexAdapter } from './adapters/codex.js';
 import { createGeminiAdapter } from './adapters/gemini.js';
 import { ensurePrivateDir } from './fs-private.js';
 import { applyGuiPath } from './gui-path.js';
+import { helperBuildIdFromArgv } from './helper-build.js';
 import { createHelperServer, listenLoopback } from './http-server.js';
 import { acquireInstanceLock, helperHealthOk } from './instance-lock.js';
 import { helperLog } from './log.js';
-import { createPairingToken, writePairingFile } from './pairing.js';
+import { createPairingToken, readPairingFile, writePairingFile } from './pairing.js';
 import { agentChatDir, defaultDataDir, pairingFilePath } from './paths.js';
 import { discoverPluginRoot } from './plugin-root.js';
 import { readHelperSettings } from './settings.js';
@@ -44,20 +45,32 @@ export async function startHelper(options: StartHelperOptions = {}): Promise<Sta
   applyGuiPath(env, { probeUserPath: env.AGENT_CHAT_SKIP_LOGIN_PATH !== '1' });
   const dataDir = options.dataDir ?? defaultDataDir(env);
   ensurePrivateDir(agentChatDir(dataDir));
+  const helperBuild = helperBuildIdFromArgv();
   if (await helperHealthOk(dataDir)) {
-    helperLog('helper already running; leaving the existing instance in place');
-    return {
-      port: 0,
-      token: '',
-      dataDir,
-      server: null as unknown as Server,
-      alreadyRunning: true,
-      close: async () => {},
-    };
+    const pairing = readPairingFile(dataDir);
+    const sameBuild = !!helperBuild && pairing?.helper_build === helperBuild && pairing.helper_version === HELPER_VERSION;
+    if (sameBuild) {
+      helperLog('helper already running; leaving the existing instance in place');
+      return {
+        port: 0,
+        token: '',
+        dataDir,
+        server: null as unknown as Server,
+        alreadyRunning: true,
+        close: async () => {},
+      };
+    }
+    helperLog('running helper does not match this bundle; refusing to reuse it');
+    throw Object.assign(new Error('A different helper build is already running.'), { code: 'helper_stale' });
   }
   const lock = acquireInstanceLock(dataDir);
   if (!lock.acquired) {
     if (await helperHealthOk(dataDir)) {
+      const pairing = readPairingFile(dataDir);
+      const sameBuild = !!helperBuild && pairing?.helper_build === helperBuild && pairing.helper_version === HELPER_VERSION;
+      if (!sameBuild) {
+        throw Object.assign(new Error('A different helper build is already running.'), { code: 'helper_stale' });
+      }
       return {
         port: 0,
         token: '',
@@ -108,31 +121,46 @@ export async function startHelper(options: StartHelperOptions = {}): Promise<Sta
     firstTokenTimeoutMs: options.firstTokenTimeoutMs ?? Number(env.AGENT_CHAT_FIRST_TOKEN_TIMEOUT_MS ?? 60_000),
     refreshReview: options.refreshReview,
     healthCacheTtlMs: options.healthCacheTtlMs ?? Number(env.AGENT_CHAT_HEALTH_TTL_MS ?? 15_000),
+    helperBuild,
+    requestShutdown: () => {
+      void closeHelper();
+    },
   });
   const port = await listenLoopback(server);
-  writePairingFile(dataDir, { port, token, pid: process.pid, helper_version: HELPER_VERSION });
+  writePairingFile(dataDir, {
+    port,
+    token,
+    pid: process.pid,
+    helper_version: HELPER_VERSION,
+    helper_build: helperBuild,
+  });
   helperLog(`listening on 127.0.0.1:${port}`, [token]);
+  let closing: Promise<void> | null = null;
+  const closeHelper = () => {
+    if (closing) return closing;
+    closing = new Promise((resolve, reject) => {
+      adapters.claude.cancel();
+      adapters.codex.cancel();
+      adapters.agent.cancel();
+      adapters.gemini.cancel();
+      server.close((error) => {
+        lock.release();
+        try {
+          unlinkSync(pairingFilePath(dataDir));
+        } catch {
+          // pairing file may already be gone
+        }
+        if (error) reject(error);
+        else resolve();
+      });
+    });
+    return closing;
+  };
   return {
     port,
     token,
     dataDir,
     server,
-    close: () =>
-      new Promise((resolve, reject) => {
-        adapters.claude.cancel();
-        adapters.codex.cancel();
-        adapters.agent.cancel();
-        adapters.gemini.cancel();
-        server.close((error) => {
-          lock.release();
-          try {
-            unlinkSync(pairingFilePath(dataDir));
-          } catch {
-            // pairing file may already be gone
-          }
-          if (error) reject(error);
-          else resolve();
-        });
-      }),
+    close: closeHelper,
   };
 }

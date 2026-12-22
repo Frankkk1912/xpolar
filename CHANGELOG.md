@@ -18,6 +18,8 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
 ### Fixed
 
+- Ask helper startup now keeps the Node binary the launcher version-checked, tries later Node installs when the first one is too old, replaces a detached helper after an add-on update, expands Windows user PATH variables, and avoids deleting a live helper lock during stale cleanup.
+
 ## [0.14.1] - 2026-12-20
 
 Patch release since v0.14.0. The Zotero add-on (literature-metrics) is 0.14.1. Installing 0.14.0 registered a chrome locale package that overwrote Zotero's built-in `chrome://zotero/locale/` and broke Tools → Plugins / `basicViewer.xhtml`. This release stops that registration so Zotero's own locale files stay intact. The add-on update feed offers 0.14.1 beside the published 0.14.0, 0.13.0, 0.12.0, and 0.11.0 entries.
