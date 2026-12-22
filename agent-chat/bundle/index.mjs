@@ -11,7 +11,7 @@ import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // src/ensure.ts
 import { spawn } from "node:child_process";
-import { existsSync as existsSync4 } from "node:fs";
+import { existsSync as existsSync4, readFileSync as readFileSync4 } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // src/helper-build.ts
@@ -465,13 +465,33 @@ function applyGuiPath(env = process.env, options = {}) {
 
 // src/ensure.ts
 var ENSURE_TIMEOUT_MS = 15e3;
-async function waitForHelper(dataDir, timeoutMs = ENSURE_TIMEOUT_MS) {
+async function waitForHelper(dataDir, timeoutMs = ENSURE_TIMEOUT_MS, expectedBuild = "") {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
-    if (await helperHealthOk(dataDir)) return true;
+    if (await helperHealthOk(dataDir) && (!expectedBuild || runningHelperMatches(dataDir, expectedBuild))) return true;
     await new Promise((resolve6) => setTimeout(resolve6, 150));
   }
-  return helperHealthOk(dataDir);
+  return await helperHealthOk(dataDir) && (!expectedBuild || runningHelperMatches(dataDir, expectedBuild));
+}
+function helperLockHeld(dataDir) {
+  const path = lockFilePath(dataDir);
+  if (!existsSync4(path)) return false;
+  try {
+    const parsed = JSON.parse(readFileSync4(path, "utf8"));
+    return typeof parsed.pid === "number" && pidAlive(parsed.pid);
+  } catch {
+    return existsSync4(path);
+  }
+}
+async function waitUntilHelperReleased(dataDir, pid, timeoutMs = 8e3) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const pidGone2 = !pid || !pidAlive(pid);
+    if (pidGone2 && !helperLockHeld(dataDir) && !await helperHealthOk(dataDir)) return true;
+    await new Promise((resolve6) => setTimeout(resolve6, 50));
+  }
+  const pidGone = !pid || !pidAlive(pid);
+  return pidGone && !helperLockHeld(dataDir) && !await helperHealthOk(dataDir);
 }
 function runningHelperMatches(dataDir, expectedBuild) {
   const pairing = readPairingFile(dataDir);
@@ -486,11 +506,7 @@ async function replaceStaleHelper(dataDir, expectedBuild) {
   const pairing = readPairingFile(dataDir);
   helperLog("running helper does not match this bundle; replacing it");
   if (pairing?.pid && pidAlive(pairing.pid)) await stopHelperProcess(pairing.pid);
-  const started = Date.now();
-  while (Date.now() - started < 5e3) {
-    if (!await helperHealthOk(dataDir)) return false;
-    await new Promise((resolve6) => setTimeout(resolve6, 50));
-  }
+  await waitUntilHelperReleased(dataDir, pairing?.pid ?? null);
   return false;
 }
 async function ensureHelper(options = {}) {
@@ -521,8 +537,28 @@ async function ensureHelper(options = {}) {
     child.unref();
     helperLog(`ensure spawned helper pid ${child.pid ?? "unknown"}`);
   }
-  const ready = await waitForHelper(dataDir, options.timeoutMs ?? ENSURE_TIMEOUT_MS);
-  return ready ? { ok: true, alreadyRunning: false, nodePath } : { ok: false, alreadyRunning: false, reason: "start_timeout", nodePath };
+  const ready = await waitForHelper(dataDir, options.timeoutMs ?? ENSURE_TIMEOUT_MS, expectedBuild);
+  if (ready) return { ok: true, alreadyRunning: false, nodePath };
+  if (helperLockHeld(dataDir)) {
+    await waitUntilHelperReleased(dataDir, readPairingFile(dataDir)?.pid ?? null);
+    if (options.spawnDetached !== false && env.AGENT_CHAT_HELPER_CHILD !== "1" && !await helperHealthOk(dataDir)) {
+      const child = spawn(nodePath, [...process.execArgv, entry], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+        env: {
+          ...env,
+          AGENT_CHAT_HELPER_CHILD: "1",
+          AGENT_CHAT_NODE_PATH: nodePath,
+          LITERATURE_ZOTERO_MCP_DATA_DIR: env.LITERATURE_ZOTERO_MCP_DATA_DIR || dataDir
+        }
+      });
+      child.unref();
+    }
+    const retried = await waitForHelper(dataDir, options.timeoutMs ?? ENSURE_TIMEOUT_MS, expectedBuild);
+    if (retried) return { ok: true, alreadyRunning: false, nodePath };
+  }
+  return { ok: false, alreadyRunning: false, reason: "start_timeout", nodePath };
 }
 
 // src/helper.ts
@@ -5883,7 +5919,7 @@ ${result.stderr}`) };
 import { homedir as homedir9 } from "node:os";
 
 // src/codex-home.ts
-import { copyFileSync as copyFileSync2, existsSync as existsSync10, lstatSync as lstatSync3, readFileSync as readFileSync4, realpathSync as realpathSync2, writeFileSync as writeFileSync8 } from "node:fs";
+import { copyFileSync as copyFileSync2, existsSync as existsSync10, lstatSync as lstatSync3, readFileSync as readFileSync5, realpathSync as realpathSync2, writeFileSync as writeFileSync8 } from "node:fs";
 import { homedir as homedir8 } from "node:os";
 import { join as join8, resolve as resolve4 } from "node:path";
 var CodexHomeError = class extends Error {
@@ -6166,7 +6202,7 @@ import { homedir as homedir11 } from "node:os";
 import { join as join10 } from "node:path";
 
 // src/gemini-home.ts
-import { copyFileSync as copyFileSync3, existsSync as existsSync11, lstatSync as lstatSync4, readFileSync as readFileSync5, unlinkSync as unlinkSync3, writeFileSync as writeFileSync9 } from "node:fs";
+import { copyFileSync as copyFileSync3, existsSync as existsSync11, lstatSync as lstatSync4, readFileSync as readFileSync6, unlinkSync as unlinkSync3, writeFileSync as writeFileSync9 } from "node:fs";
 import { homedir as homedir10 } from "node:os";
 import { join as join9 } from "node:path";
 var GEMINI_AUTH_FILES = ["oauth_creds.json", "google_accounts.json", "gemini-credentials.json"];
@@ -6214,7 +6250,7 @@ function buildGeminiSettings(options) {
 }
 function readSelectedAuthType(settingsPath) {
   try {
-    const parsed = JSON.parse(readFileSync5(settingsPath, "utf8"));
+    const parsed = JSON.parse(readFileSync6(settingsPath, "utf8"));
     return typeof parsed.security?.auth?.selectedType === "string" ? parsed.security.auth.selectedType : void 0;
   } catch {
     return void 0;
@@ -7141,10 +7177,10 @@ function listenLoopback(server, port = 0) {
 }
 
 // src/settings.ts
-import { readFileSync as readFileSync6 } from "node:fs";
+import { readFileSync as readFileSync7 } from "node:fs";
 function readHelperSettings(dataDir) {
   try {
-    const parsed = JSON.parse(readFileSync6(settingsFilePath(dataDir), "utf8"));
+    const parsed = JSON.parse(readFileSync7(settingsFilePath(dataDir), "utf8"));
     return {
       claude_path: typeof parsed.claude_path === "string" ? parsed.claude_path : void 0,
       codex_path: typeof parsed.codex_path === "string" ? parsed.codex_path : void 0,
@@ -7242,7 +7278,9 @@ async function startHelper(options = {}) {
     healthCacheTtlMs: options.healthCacheTtlMs ?? Number(env.AGENT_CHAT_HEALTH_TTL_MS ?? 15e3),
     helperBuild,
     requestShutdown: () => {
-      void closeHelper();
+      void closeHelper().finally(() => {
+        process.exit(0);
+      });
     }
   });
   const port = await listenLoopback(server);

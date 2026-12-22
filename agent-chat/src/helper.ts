@@ -123,7 +123,9 @@ export async function startHelper(options: StartHelperOptions = {}): Promise<Sta
     healthCacheTtlMs: options.healthCacheTtlMs ?? Number(env.AGENT_CHAT_HEALTH_TTL_MS ?? 15_000),
     helperBuild,
     requestShutdown: () => {
-      void closeHelper();
+      void closeHelper().finally(() => {
+        process.exit(0);
+      });
     },
   });
   const port = await listenLoopback(server);

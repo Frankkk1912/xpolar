@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { helperBuildIdForEntry } from './helper-build.js';
 import { helperLog } from './log.js';
 import { defaultDataDir } from './paths.js';
 import { readPairingFile } from './pairing.js';
-import { helperHealthOk, pidAlive, stopHelperProcess } from './instance-lock.js';
+import { helperHealthOk, lockFilePath, pidAlive, stopHelperProcess } from './instance-lock.js';
 import { applyGuiPath } from './gui-path.js';
 import { HELPER_VERSION } from './version.js';
 
@@ -19,13 +19,35 @@ export interface EnsureResult {
   nodePath?: string | null;
 }
 
-export async function waitForHelper(dataDir: string, timeoutMs = ENSURE_TIMEOUT_MS): Promise<boolean> {
+export async function waitForHelper(dataDir: string, timeoutMs = ENSURE_TIMEOUT_MS, expectedBuild = ''): Promise<boolean> {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
-    if (await helperHealthOk(dataDir)) return true;
+    if (await helperHealthOk(dataDir) && (!expectedBuild || runningHelperMatches(dataDir, expectedBuild))) return true;
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
-  return helperHealthOk(dataDir);
+  return (await helperHealthOk(dataDir)) && (!expectedBuild || runningHelperMatches(dataDir, expectedBuild));
+}
+
+export function helperLockHeld(dataDir: string): boolean {
+  const path = lockFilePath(dataDir);
+  if (!existsSync(path)) return false;
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as { pid?: unknown };
+    return typeof parsed.pid === 'number' && pidAlive(parsed.pid);
+  } catch {
+    return existsSync(path);
+  }
+}
+
+export async function waitUntilHelperReleased(dataDir: string, pid: number | null, timeoutMs = 8_000): Promise<boolean> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const pidGone = !pid || !pidAlive(pid);
+    if (pidGone && !helperLockHeld(dataDir) && !(await helperHealthOk(dataDir))) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  const pidGone = !pid || !pidAlive(pid);
+  return pidGone && !helperLockHeld(dataDir) && !(await helperHealthOk(dataDir));
 }
 
 export function runningHelperMatches(dataDir: string, expectedBuild: string): boolean {
@@ -42,11 +64,7 @@ export async function replaceStaleHelper(dataDir: string, expectedBuild: string)
   const pairing = readPairingFile(dataDir);
   helperLog('running helper does not match this bundle; replacing it');
   if (pairing?.pid && pidAlive(pairing.pid)) await stopHelperProcess(pairing.pid);
-  const started = Date.now();
-  while (Date.now() - started < 5_000) {
-    if (!(await helperHealthOk(dataDir))) return false;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  await waitUntilHelperReleased(dataDir, pairing?.pid ?? null);
   return false;
 }
 
@@ -85,10 +103,29 @@ export async function ensureHelper(options: {
     child.unref();
     helperLog(`ensure spawned helper pid ${child.pid ?? 'unknown'}`);
   }
-  const ready = await waitForHelper(dataDir, options.timeoutMs ?? ENSURE_TIMEOUT_MS);
-  return ready
-    ? { ok: true, alreadyRunning: false, nodePath }
-    : { ok: false, alreadyRunning: false, reason: 'start_timeout', nodePath };
+  const ready = await waitForHelper(dataDir, options.timeoutMs ?? ENSURE_TIMEOUT_MS, expectedBuild);
+  if (ready) return { ok: true, alreadyRunning: false, nodePath };
+  // A previous helper can still hold the lock after health drops. Retry once the lock is free.
+  if (helperLockHeld(dataDir)) {
+    await waitUntilHelperReleased(dataDir, readPairingFile(dataDir)?.pid ?? null);
+    if (options.spawnDetached !== false && env.AGENT_CHAT_HELPER_CHILD !== '1' && !(await helperHealthOk(dataDir))) {
+      const child = spawn(nodePath, [...process.execArgv, entry], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        env: {
+          ...env,
+          AGENT_CHAT_HELPER_CHILD: '1',
+          AGENT_CHAT_NODE_PATH: nodePath,
+          LITERATURE_ZOTERO_MCP_DATA_DIR: env.LITERATURE_ZOTERO_MCP_DATA_DIR || dataDir,
+        },
+      });
+      child.unref();
+    }
+    const retried = await waitForHelper(dataDir, options.timeoutMs ?? ENSURE_TIMEOUT_MS, expectedBuild);
+    if (retried) return { ok: true, alreadyRunning: false, nodePath };
+  }
+  return { ok: false, alreadyRunning: false, reason: 'start_timeout', nodePath };
 }
 
 export function bundledHelperCandidates(pluginRoot: string | null, dataDir: string): string[] {

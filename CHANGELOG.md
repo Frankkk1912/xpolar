@@ -19,6 +19,7 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 ### Fixed
 
 - Ask helper startup now keeps the Node binary the launcher version-checked, tries later Node installs when the first one is too old, replaces a detached helper after an add-on update, expands Windows user PATH variables, and avoids deleting a live helper lock during stale cleanup.
+- Replacing an old Ask helper waits until that process and `helper.lock` are gone, kills a helper that ignores shutdown, and does not report success while the previous build is still answering.
 
 ## [0.14.1] - 2026-12-20
 

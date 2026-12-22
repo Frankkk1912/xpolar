@@ -6,7 +6,7 @@ import vm from "node:vm";
 const source = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
 
 function load() {
-  const scope = vm.createContext({});
+  const scope = vm.createContext({ setTimeout, clearTimeout });
   vm.runInContext(source("src/data-dir.js"), scope, { filename: "data-dir.js" });
   vm.runInContext(source("src/agent-chat-launcher.js"), scope, { filename: "agent-chat-launcher.js" });
   return scope;
@@ -62,7 +62,15 @@ test("ensureStarted copies the bundled helper, spawns it hidden, and waits for h
     readBundledHelper: async () => "export default 1;\n",
     writeHelper: async (path, contents) => { files.set(path, contents); },
     spawnHelper: async (plan) => { spawned = plan; running = true; },
-    health: async () => (running ? { state: "ready" } : { state: "helper_down" }),
+    health: async () => (running
+      ? {
+        state: "ready",
+        health: {
+          helper_version: LiteratureAgentChatLauncher.HELPER_VERSION,
+          helper_build: LiteratureAgentChatLauncher.sha256Hex("export default 1;\n"),
+        },
+      }
+      : { state: "helper_down" }),
   });
   const result = await launcher.ensureStarted({ timeoutMs: 1000 });
   assert.equal(result.ok, true);
@@ -164,11 +172,80 @@ test("ensureStarted skips an older Node and uses a later candidate", async () =>
     readBundledHelper: async () => "export default 1;\n",
     writeHelper: async () => {},
     spawnHelper: async (plan) => { spawned = plan; running = true; },
-    health: async () => (running ? { state: "ready" } : { state: "helper_down" }),
+    health: async () => (running
+      ? {
+        state: "ready",
+        health: {
+          helper_version: LiteratureAgentChatLauncher.HELPER_VERSION,
+          helper_build: LiteratureAgentChatLauncher.sha256Hex("export default 1;\n"),
+        },
+      }
+      : { state: "helper_down" }),
   });
   const result = await launcher.ensureStarted({ timeoutMs: 1000 });
   assert.equal(result.ok, true);
   assert.equal(spawned.nodePath, "/Users/alice/.nvm/versions/node/v22.14.0/bin/node");
+});
+
+test("ensureStarted waits for the old helper lock and retries the start", async () => {
+  const { LiteratureAgentChatLauncher } = load();
+  const bundled = "export default 3;\n";
+  const build = LiteratureAgentChatLauncher.sha256Hex(bundled);
+  let lockHeld = true;
+  let runningBuild = "old-build";
+  let spawned = 0;
+  const launcher = LiteratureAgentChatLauncher.create({
+    dataDir: "/data",
+    join: (...parts) => parts.join("/"),
+    exists: async (path) => path === "/usr/local/bin/node" || (lockHeld && path.endsWith("helper.lock")) || path.endsWith("index.mjs"),
+    findNode: async () => "/usr/local/bin/node",
+    readBundledHelper: async () => bundled,
+    writeHelper: async () => {},
+    stopHelper: async () => { runningBuild = ""; },
+    // Health can drop before the old process releases helper.lock.
+    helperReleased: async () => !runningBuild,
+    spawnHelper: async () => {
+      spawned += 1;
+      if (lockHeld) return;
+      runningBuild = build;
+    },
+    health: async () => (runningBuild
+      ? { state: "ready", health: { helper_version: "0.14.1", helper_build: runningBuild } }
+      : { state: "helper_down" }),
+  });
+  setTimeout(() => { lockHeld = false; }, 250);
+  const result = await launcher.ensureStarted({ timeoutMs: 400 });
+  assert.equal(result.ok, true);
+  assert.equal(spawned >= 2, true);
+  assert.equal(runningBuild, build);
+});
+
+test("ensureStarted does not treat a leftover old helper as a successful start", async () => {
+  const { LiteratureAgentChatLauncher } = load();
+  const bundled = "export default 4;\n";
+  let killed = 0;
+  let runningBuild = "old-build";
+  const launcher = LiteratureAgentChatLauncher.create({
+    dataDir: "/data",
+    join: (...parts) => parts.join("/"),
+    exists: async (path) => path === "/usr/local/bin/node" || path.endsWith("index.mjs"),
+    findNode: async () => "/usr/local/bin/node",
+    readBundledHelper: async () => bundled,
+    writeHelper: async () => {},
+    stopHelper: async () => {},
+    killHelper: async () => { killed += 1; runningBuild = ""; },
+    helperReleased: async () => !runningBuild,
+    spawnHelper: async () => {
+      if (!runningBuild) runningBuild = LiteratureAgentChatLauncher.sha256Hex(bundled);
+    },
+    health: async () => (runningBuild
+      ? { state: "ready", health: { helper_version: "0.14.1", helper_build: runningBuild } }
+      : { state: "helper_down" }),
+  });
+  const result = await launcher.ensureStarted({ timeoutMs: 500 });
+  assert.equal(killed, 1);
+  assert.equal(result.ok, true);
+  assert.equal(result.health.health.helper_build, LiteratureAgentChatLauncher.sha256Hex(bundled));
 });
 
 test("launcher reads the packaged helper with the injected fetch fallback", () => {

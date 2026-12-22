@@ -251,16 +251,37 @@ var LiteratureAgentChatLauncher = (function () {
       return { state: "helper_down", reason: "missing" };
     }
 
-    async function waitUntilRunning(timeoutMs) {
+    async function waitUntilRunning(timeoutMs, expectedBuild) {
       const started = Date.now();
       while (Date.now() - started < timeoutMs) {
         const health = await probeHealth();
-        if (health && health.state && health.state !== "helper_down" && health.state !== "unreachable") {
-          return health;
-        }
+        const healthy = health && health.state && health.state !== "helper_down" && health.state !== "unreachable";
+        if (healthy && (!expectedBuild || helperMatches(health, expectedBuild))) return health;
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
       return probeHealth();
+    }
+
+    function helperLockPath() {
+      return join(deps.dataDir, "agent-chat", "helper.lock");
+    }
+
+    async function helperReleased() {
+      if (typeof deps.helperReleased === "function") return deps.helperReleased();
+      const health = await probeHealth();
+      const down = !health || health.state === "helper_down" || health.state === "unreachable";
+      if (!down) return false;
+      if (typeof deps.exists === "function" && await deps.exists(helperLockPath())) return false;
+      return true;
+    }
+
+    async function waitUntilReleased(timeoutMs) {
+      const started = Date.now();
+      while (Date.now() - started < timeoutMs) {
+        if (await helperReleased()) return true;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      return helperReleased();
     }
 
     async function spawnHelper(nodePath, helperPath) {
@@ -305,7 +326,16 @@ var LiteratureAgentChatLauncher = (function () {
           lastFailure = null;
           return { ok: true, alreadyRunning: true, health: current };
         }
-        if (healthy) await stopRunningHelper();
+        if (healthy) {
+          await stopRunningHelper();
+          if (!(await waitUntilReleased(8000))) {
+            if (typeof deps.killHelper === "function") await deps.killHelper();
+            if (!(await waitUntilReleased(4000))) {
+              lastFailure = { ok: false, reason: "replace_failed" };
+              return lastFailure;
+            }
+          }
+        }
         let nodePath;
         try { nodePath = await findNode(); }
         catch (error) {
@@ -331,21 +361,27 @@ var LiteratureAgentChatLauncher = (function () {
           lastFailure = { ok: false, reason: "helper_missing" };
           return lastFailure;
         }
-        try {
-          await spawnHelper(nodePath, helperPath);
-        }
-        catch (error) {
-          lastFailure = {
-            ok: false,
-            reason: "spawn_failed",
-            message: error && error.message ? error.message : String(error),
-          };
-          return lastFailure;
-        }
-        const health = await waitUntilRunning((options && options.timeoutMs) || START_TIMEOUT_MS);
-        if (health && health.state && health.state !== "helper_down" && health.state !== "unreachable") {
-          lastFailure = null;
-          return { ok: true, alreadyRunning: false, health, nodePath, helperPath };
+        const timeoutMs = (options && options.timeoutMs) || START_TIMEOUT_MS;
+        let health = null;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          if (attempt > 0) await waitUntilReleased(4000);
+          try {
+            await spawnHelper(nodePath, helperPath);
+          }
+          catch (error) {
+            lastFailure = {
+              ok: false,
+              reason: "spawn_failed",
+              message: error && error.message ? error.message : String(error),
+            };
+            return lastFailure;
+          }
+          health = await waitUntilRunning(timeoutMs, expectedBuild);
+          if (health && health.state && health.state !== "helper_down" && health.state !== "unreachable"
+            && (!expectedBuild || helperMatches(health, expectedBuild))) {
+            lastFailure = null;
+            return { ok: true, alreadyRunning: false, health, nodePath, helperPath };
+          }
         }
         lastFailure = { ok: false, reason: "start_timeout", health };
         return lastFailure;
@@ -483,6 +519,20 @@ var LiteratureAgentChatLauncher = (function () {
       catch { return null; }
     }
 
+    async function killPid(pid) {
+      if (!Number.isInteger(pid) || pid <= 0) return;
+      if (Zotero.isWin) {
+        await runProcess("C:\\Windows\\System32\\taskkill.exe", ["/PID", String(pid), "/T", "/F"], {}, true);
+        return;
+      }
+      await runProcess("/bin/kill", ["-TERM", String(pid)], {}, true);
+    }
+
+    async function helperStillUp() {
+      const health = typeof input.health === "function" ? await input.health() : { state: "helper_down" };
+      return !!(health && health.state && health.state !== "helper_down" && health.state !== "unreachable");
+    }
+
     async function stopHelper() {
       const pairing = await readPairing();
       const fetchFn = resolveFetch();
@@ -496,14 +546,25 @@ var LiteratureAgentChatLauncher = (function () {
             },
           });
         }
-        catch { /* the helper may already be gone */ }
+        catch { /* older helpers have no shutdown endpoint */ }
       }
       const started = Date.now();
-      while (Date.now() - started < 5000) {
-        const health = typeof input.health === "function" ? await input.health() : { state: "helper_down" };
-        if (!health || health.state === "helper_down" || health.state === "unreachable") return;
+      while (Date.now() - started < 1500) {
+        if (!(await helperStillUp())) break;
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
+      if (await helperStillUp() && pairing && pairing.pid) await killPid(pairing.pid);
+      const releasedAt = Date.now();
+      while (Date.now() - releasedAt < 8000) {
+        const lockPath = PathUtils.join(dataDir, "agent-chat", "helper.lock");
+        if (!(await helperStillUp()) && !(await exists(lockPath))) return;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+
+    async function killHelper() {
+      const pairing = await readPairing();
+      if (pairing && pairing.pid) await killPid(pairing.pid);
     }
 
     async function spawnHelper(plan) {
@@ -594,6 +655,7 @@ var LiteratureAgentChatLauncher = (function () {
       helperCandidates,
       spawnHelper,
       stopHelper,
+      killHelper,
       nodeVersion,
       health: input.health,
       pluginRoot: () => String(envGet("AGENT_CHAT_PLUGIN_ROOT") || envGet("XPOLAR_PLUGIN_ROOT") || "").trim() || null,

@@ -122,4 +122,24 @@ describe('helper --ensure', () => {
       // already stopped
     }
   }, 25_000);
+
+  it('waits until the old helper pid and lock are gone before starting the replacement', async () => {
+    const dataDir = tempDir('xpolar-ensure-lock-');
+    const first = await runEnsure(dataDir);
+    expect(first.code, first.stderr).toBe(0);
+    const pairingPath = pairingFilePath(dataDir);
+    const pairing = JSON.parse(readFileSync(pairingPath, 'utf8')) as { pid: number; helper_build: string };
+    writeFileSync(pairingPath, `${JSON.stringify({ ...pairing, helper_build: 'f'.repeat(64) }, null, 2)}\n`);
+    const second = await runEnsure(dataDir);
+    expect(second.code, second.stderr).toBe(0);
+    const replaced = JSON.parse(readFileSync(pairingPath, 'utf8')) as { pid: number; helper_build: string };
+    expect(replaced.pid).not.toBe(pairing.pid);
+    expect(replaced.helper_build).toBe(pairing.helper_build);
+    expect(() => process.kill(pairing.pid, 0)).toThrow();
+    try {
+      process.kill(replaced.pid, 'SIGTERM');
+    } catch {
+      // already stopped
+    }
+  }, 25_000);
 });
