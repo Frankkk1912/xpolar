@@ -310,6 +310,32 @@ test("launcher escalates a stuck POSIX helper stop to SIGKILL", () => {
   assert.match(source("src/agent-chat-launcher.js"), /pidAlive/);
 });
 
+test("a failed pid probe is not treated as a dead helper", () => {
+  const { LiteratureAgentChatLauncher } = load();
+  assert.equal(LiteratureAgentChatLauncher.pidAliveFromProbe({ failed: true }), true);
+  assert.equal(LiteratureAgentChatLauncher.pidAliveFromProbe({ platform: "posix", exitCode: 1, failed: false }), false);
+  assert.equal(LiteratureAgentChatLauncher.pidAliveFromProbe({ platform: "posix", exitCode: 0, failed: false }), true);
+});
+
+test("Windows pid checks use the full tasklist output", () => {
+  const { LiteratureAgentChatLauncher } = load();
+  assert.equal(LiteratureAgentChatLauncher.pidAliveFromProbe({
+    platform: "win32",
+    pid: 4242,
+    stdout: "\"node.exe\",\"4242\",\"Console\",\"1\",\"12,000 K\"\r\n",
+    failed: false,
+  }), true);
+  assert.equal(LiteratureAgentChatLauncher.pidAliveFromProbe({
+    platform: "win32",
+    pid: 4242,
+    stdout: "INFO: No tasks are running which match the specified criteria.\r\n",
+    failed: false,
+  }), false);
+  const launcher = source("src/agent-chat-launcher.js");
+  assert.match(launcher, /await proc\.wait\(\);\s*const stdout = await readStdout\(proc\);/);
+  assert.match(launcher, /probeWithNsIProcess\("\/bin\/kill"/);
+});
+
 test("launcher reads the packaged helper with the injected fetch fallback", () => {
   const launcher = source("src/agent-chat-launcher.js");
   const bootstrap = source("bootstrap.js");

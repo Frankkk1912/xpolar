@@ -115,6 +115,18 @@ var LiteratureAgentChatLauncher = (function () {
     return identity.version === HELPER_VERSION && !!expectedBuild && identity.build === expectedBuild;
   }
 
+  /** A failed probe is not proof that the pid is gone. */
+  function pidAliveFromProbe(probe) {
+    if (!probe || probe.failed) return true;
+    if (probe.platform === "win32") {
+      const stdout = String(probe.stdout || "");
+      if (!stdout.trim()) return true;
+      if (/No tasks are running/i.test(stdout)) return false;
+      return stdout.includes(String(probe.pid));
+    }
+    return probe.exitCode === 0;
+  }
+
   function candidateNodePaths(input) {
     const join = input.join;
     const home = input.home || "";
@@ -539,6 +551,36 @@ var LiteratureAgentChatLauncher = (function () {
       catch { return null; }
     }
 
+    async function readStdout(proc) {
+      if (!proc || !proc.stdout) return "";
+      let stdout = "";
+      if (typeof proc.stdout.readString === "function") {
+        for (;;) {
+          const chunk = await proc.stdout.readString();
+          if (!chunk) break;
+          stdout += chunk;
+        }
+        return stdout;
+      }
+      if (typeof proc.stdout.read === "function") {
+        for (;;) {
+          const chunk = await proc.stdout.read();
+          if (!chunk || !chunk.length) break;
+          stdout += new TextDecoder("utf-8").decode(chunk);
+        }
+      }
+      return stdout;
+    }
+
+    function probeWithNsIProcess(command, args) {
+      const file = Components.classes["@mozilla.org/file/local;1"].createInstance(Components.interfaces.nsIFile);
+      file.initWithPath(command);
+      const process = Components.classes["@mozilla.org/process/util;1"].createInstance(Components.interfaces.nsIProcess);
+      process.init(file);
+      process.run(true, args, args.length);
+      return process.exitValue;
+    }
+
     async function pidAlive(pid) {
       if (!Number.isInteger(pid) || pid <= 0) return false;
       if (Zotero.isWin) {
@@ -547,14 +589,16 @@ var LiteratureAgentChatLauncher = (function () {
           const proc = await Subprocess.call({
             command: "C:\\Windows\\System32\\tasklist.exe",
             arguments: ["/FI", "PID eq " + pid, "/FO", "CSV", "/NH"],
+            stdout: "pipe",
             stderr: "pipe",
           });
-          let stdout = "";
-          if (proc.stdout && typeof proc.stdout.readString === "function") stdout = await proc.stdout.readString();
           await proc.wait();
-          return stdout.includes(String(pid));
+          const stdout = await readStdout(proc);
+          return pidAliveFromProbe({ platform: "win32", pid, stdout, failed: false });
         }
-        catch { return true; }
+        catch {
+          return pidAliveFromProbe({ failed: true });
+        }
       }
       try {
         const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
@@ -564,9 +608,18 @@ var LiteratureAgentChatLauncher = (function () {
           stderr: "pipe",
         });
         const waited = await proc.wait();
-        return !waited || waited.exitCode === 0;
+        if (!waited || typeof waited.exitCode !== "number") return pidAliveFromProbe({ failed: true });
+        return pidAliveFromProbe({ platform: "posix", exitCode: waited.exitCode, failed: false });
       }
-      catch { return false; }
+      catch {
+        try {
+          const exitCode = probeWithNsIProcess("/bin/kill", ["-0", String(pid)]);
+          return pidAliveFromProbe({ platform: "posix", exitCode, failed: false });
+        }
+        catch {
+          return pidAliveFromProbe({ failed: true });
+        }
+      }
     }
 
     async function killPid(pid) {
@@ -748,6 +801,7 @@ var LiteratureAgentChatLauncher = (function () {
     parseNodeVersion,
     nodeVersionOk,
     sha256Hex,
+    pidAliveFromProbe,
     candidateNodePaths,
     helperInstallPath,
     create,
