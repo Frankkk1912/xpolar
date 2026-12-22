@@ -22,6 +22,7 @@ var FindPdfMenu = null;
 var EvidencePane = null;
 var AgentChatPane = null;
 var AgentChatClient = null;
+var AgentChatLauncher = null;
 var evidenceFTLInserted = false;
 const EVIDENCE_FTL = "literature-metrics.ftl";
 
@@ -317,6 +318,7 @@ function startAgentChat(data, scope) {
     catch (error) { reportStartupProblem("Workbench data dir:", error); }
     Services.scriptloader.loadSubScript(data.rootURI + "src/evidence-reader.js", scope);
     Services.scriptloader.loadSubScript(data.rootURI + "src/agent-chat-client.js", scope);
+    Services.scriptloader.loadSubScript(data.rootURI + "src/agent-chat-launcher.js", scope);
     Services.scriptloader.loadSubScript(data.rootURI + "src/agent-chat-pane.js", scope);
     if (!scope.LiteratureAgentChatClient || !scope.LiteratureAgentChatPane) return;
     const io = channelIO();
@@ -334,10 +336,31 @@ function startAgentChat(data, scope) {
       fetch: resolveFetch(),
       AbortController: resolveAbortController(),
     });
+    if (scope.LiteratureAgentChatLauncher && typeof scope.LiteratureAgentChatLauncher.createDesktop === "function") {
+      try {
+        AgentChatLauncher = scope.LiteratureAgentChatLauncher.createDesktop({
+          Zotero,
+          Services,
+          Components,
+          IOUtils: io.IOUtils,
+          PathUtils: io.PathUtils,
+          rootURI: data.rootURI,
+          health: () => AgentChatClient.health(),
+        });
+        // Background auto-start: never block Zotero startup, never open a terminal.
+        Promise.resolve(AgentChatLauncher.ensureStarted()).catch((error) => {
+          reportStartupProblem("Workbench agent chat helper:", error);
+        });
+      }
+      catch (error) {
+        reportStartupProblem("Workbench agent chat launcher:", error);
+      }
+    }
     AgentChatPane = scope.LiteratureAgentChatPane.register({
       Zotero,
       rootURI: data.rootURI,
       client: AgentChatClient,
+      launcher: AgentChatLauncher,
       plan: reader ? (card) => reader.plan(card) : null,
       openCard: reader ? (card, item) => reader.open(card, item) : null,
       schedule: timer.schedule,
@@ -451,6 +474,7 @@ async function shutdown() {
     catch (error) { reportStartupProblem("Workbench agent chat:", error); }
     AgentChatClient = null;
   }
+  AgentChatLauncher = null;
   if (EvidencePane) {
     try { EvidencePane.unregister(); }
     catch (error) { reportStartupProblem("Workbench evidence:", error); }

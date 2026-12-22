@@ -30,3 +30,7 @@ export function discoverPluginRoot(
   }
   return null;
 }
+
+export function helperBundlePath(pluginRoot: string): string {
+  return join(pluginRoot, 'agent-chat', 'bundle', 'index.mjs');
+}

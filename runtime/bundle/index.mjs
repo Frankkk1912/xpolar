@@ -21137,7 +21137,7 @@ var require_snapshot_recorder = __commonJS({
   "node_modules/undici/lib/mock/snapshot-recorder.js"(exports, module) {
     "use strict";
     var { writeFile: writeFile25, readFile: readFile24, mkdir: mkdir23 } = __require("node:fs/promises");
-    var { dirname: dirname28, resolve: resolve9 } = __require("node:path");
+    var { dirname: dirname29, resolve: resolve9 } = __require("node:path");
     var { setTimeout: setTimeout2, clearTimeout: clearTimeout2 } = __require("node:timers");
     var { InvalidArgumentError, UndiciError } = require_errors2();
     var { hashId: hashId2, isUrlExcludedFactory, normalizeHeaders, createHeaderFilters } = require_snapshot_utils();
@@ -21368,7 +21368,7 @@ var require_snapshot_recorder = __commonJS({
           throw new InvalidArgumentError("Snapshot path is required");
         }
         const resolvedPath = resolve9(path);
-        await mkdir23(dirname28(resolvedPath), { recursive: true });
+        await mkdir23(dirname29(resolvedPath), { recursive: true });
         const data2 = Array.from(this.#snapshots.entries()).map(([hash3, snapshot]) => ({
           hash: hash3,
           snapshot
@@ -52845,10 +52845,10 @@ var require_view = __commonJS({
     var debug = require_src()("express:view");
     var path = __require("node:path");
     var fs = __require("node:fs");
-    var dirname28 = path.dirname;
+    var dirname29 = path.dirname;
     var basename8 = path.basename;
     var extname3 = path.extname;
-    var join43 = path.join;
+    var join44 = path.join;
     var resolve9 = path.resolve;
     module.exports = View;
     function View(name, options) {
@@ -52884,7 +52884,7 @@ var require_view = __commonJS({
       for (var i = 0; i < roots.length && !path2; i++) {
         var root = roots[i];
         var loc = resolve9(root, name);
-        var dir = dirname28(loc);
+        var dir = dirname29(loc);
         var file = basename8(loc);
         path2 = this.resolve(dir, file);
       }
@@ -52910,12 +52910,12 @@ var require_view = __commonJS({
     };
     View.prototype.resolve = function resolve10(dir, file) {
       var ext = this.ext;
-      var path2 = join43(dir, file);
+      var path2 = join44(dir, file);
       var stat4 = tryStat(path2);
       if (stat4 && stat4.isFile()) {
         return path2;
       }
-      path2 = join43(dir, basename8(file, ext), "index" + ext);
+      path2 = join44(dir, basename8(file, ext), "index" + ext);
       stat4 = tryStat(path2);
       if (stat4 && stat4.isFile()) {
         return path2;
@@ -56740,7 +56740,7 @@ var require_send = __commonJS({
     var Stream2 = __require("stream");
     var util2 = __require("util");
     var extname3 = path.extname;
-    var join43 = path.join;
+    var join44 = path.join;
     var normalize4 = path.normalize;
     var resolve9 = path.resolve;
     var sep2 = path.sep;
@@ -56912,7 +56912,7 @@ var require_send = __commonJS({
           return res;
         }
         parts = path2.split(sep2);
-        path2 = normalize4(join43(root, path2));
+        path2 = normalize4(join44(root, path2));
       } else {
         if (UP_PATH_REGEXP.test(path2)) {
           debug('malicious path "%s"', path2);
@@ -57045,7 +57045,7 @@ var require_send = __commonJS({
           if (err14) return self2.onStatError(err14);
           return self2.error(404);
         }
-        var p = join43(path2, self2._index[i]);
+        var p = join44(path2, self2._index[i]);
         debug('stat "%s"', p);
         fs.stat(p, function(err15, stat4) {
           if (err15) return next(err15);
@@ -61213,7 +61213,7 @@ var init_pdf = __esm({
       var defineProperty = Object.defineProperty;
       var stringSlice = uncurryThis("".slice);
       var replace = uncurryThis("".replace);
-      var join43 = uncurryThis([].join);
+      var join44 = uncurryThis([].join);
       var CONFIGURABLE_LENGTH = DESCRIPTORS && !fails(function() {
         return defineProperty(function() {
         }, "length", { value: 8 }).length !== 8;
@@ -61240,7 +61240,7 @@ var init_pdf = __esm({
         }
         var state = enforceInternalState(value);
         if (!hasOwn(state, "source")) {
-          state.source = join43(TEMPLATE, typeof name == "string" ? name : "");
+          state.source = join44(TEMPLATE, typeof name == "string" ? name : "");
         }
         return value;
       };
@@ -63597,7 +63597,7 @@ var init_pdf = __esm({
       var charAt = uncurryThis("".charAt);
       var Uint8Array2 = globalThis2.Uint8Array;
       var $Array = globalThis2.Array;
-      var join43 = uncurryThis([].join);
+      var join44 = uncurryThis([].join);
       var INCORRECT_BEHAVIOR_OR_DOESNT_EXISTS = !Uint8Array2 || !Uint8Array2.prototype.toBase64 || !(function() {
         try {
           var target2 = new Uint8Array2();
@@ -63643,7 +63643,7 @@ var init_pdf = __esm({
               result[written++] = "=";
             }
           }
-          return join43(result, "");
+          return join44(result, "");
         }
       });
     });
@@ -63654,7 +63654,7 @@ var init_pdf = __esm({
       var anUint8Array = an_uint8_array_namespaceFn();
       var notDetached = array_buffer_not_detached_namespaceFn();
       var numberToString = uncurryThis(1.1.toString);
-      var join43 = uncurryThis([].join);
+      var join44 = uncurryThis([].join);
       var $Array = Array;
       var Uint8Array2 = globalThis2.Uint8Array;
       var INCORRECT_BEHAVIOR_OR_DOESNT_EXISTS = !Uint8Array2 || !Uint8Array2.prototype.toHex || !(function() {
@@ -63674,7 +63674,7 @@ var init_pdf = __esm({
             var hex = numberToString(this[i], 16);
             result[i] = hex.length === 1 ? "0" + hex : hex;
           }
-          return join43(result, "");
+          return join44(result, "");
         }
       });
     });
@@ -99797,7 +99797,7 @@ var init_pdf_worker = __esm({
       var defineProperty = Object.defineProperty;
       var stringSlice = uncurryThis("".slice);
       var replace = uncurryThis("".replace);
-      var join43 = uncurryThis([].join);
+      var join44 = uncurryThis([].join);
       var CONFIGURABLE_LENGTH = DESCRIPTORS && !fails(function() {
         return defineProperty(function() {
         }, "length", { value: 8 }).length !== 8;
@@ -99824,7 +99824,7 @@ var init_pdf_worker = __esm({
         }
         var state = enforceInternalState(value);
         if (!hasOwn(state, "source")) {
-          state.source = join43(TEMPLATE, typeof name == "string" ? name : "");
+          state.source = join44(TEMPLATE, typeof name == "string" ? name : "");
         }
         return value;
       };
@@ -101808,7 +101808,7 @@ var init_pdf_worker = __esm({
       var charAt = uncurryThis("".charAt);
       var Uint8Array2 = globalThis2.Uint8Array;
       var $Array = globalThis2.Array;
-      var join43 = uncurryThis([].join);
+      var join44 = uncurryThis([].join);
       var INCORRECT_BEHAVIOR_OR_DOESNT_EXISTS = !Uint8Array2 || !Uint8Array2.prototype.toBase64 || !(function() {
         try {
           var target2 = new Uint8Array2();
@@ -101854,7 +101854,7 @@ var init_pdf_worker = __esm({
               result[written++] = "=";
             }
           }
-          return join43(result, "");
+          return join44(result, "");
         }
       });
     });
@@ -101865,7 +101865,7 @@ var init_pdf_worker = __esm({
       var anUint8Array = an_uint8_array_namespaceFn2();
       var notDetached = array_buffer_not_detached_namespaceFn2();
       var numberToString = uncurryThis(1.1.toString);
-      var join43 = uncurryThis([].join);
+      var join44 = uncurryThis([].join);
       var $Array = Array;
       var Uint8Array2 = globalThis2.Uint8Array;
       var INCORRECT_BEHAVIOR_OR_DOESNT_EXISTS = !Uint8Array2 || !Uint8Array2.prototype.toHex || !(function() {
@@ -101885,7 +101885,7 @@ var init_pdf_worker = __esm({
             var hex = numberToString(this[i], 16);
             result[i] = hex.length === 1 ? "0" + hex : hex;
           }
-          return join43(result, "");
+          return join44(result, "");
         }
       });
     });
@@ -199501,14 +199501,14 @@ function renderHiddenTools(hidden, lang) {
     names2.push(tool2.name);
     byReason.set(tool2.reason, names2);
   }
-  const join43 = (names2) => lang === "zh" ? names2.join("\u3001") : names2.join(", ");
+  const join44 = (names2) => lang === "zh" ? names2.join("\u3001") : names2.join(", ");
   const lines = [
     lang === "zh" ? `\u5F53\u524D\u9690\u85CF\u7684\u5DE5\u5177\uFF08${hidden.length}\uFF09` : `Tools hidden by the current setup (${hidden.length})`
   ];
   const workbenchNames = byReason.get("workbench_profile");
   if (workbenchNames) {
     lines.push(
-      lang === "zh" ? `  \u672A\u8FDB\u5165 workbench \u6863\u6848\uFF1A${join43(workbenchNames)}` : `  Not in the workbench profile: ${join43(workbenchNames)}`
+      lang === "zh" ? `  \u672A\u8FDB\u5165 workbench \u6863\u6848\uFF1A${join44(workbenchNames)}` : `  Not in the workbench profile: ${join44(workbenchNames)}`
     );
     lines.push(
       lang === "zh" ? "  \u5207\u6362\u65B9\u6CD5\uFF1A\u628A LITERATURE_ZOTERO_MCP_TOOL_PROFILE \u8BBE\u4E3A full\uFF08\u8FD9\u662F\u9ED8\u8BA4\u503C\uFF09\uFF0C\u7136\u540E\u91CD\u542F\u8FD9\u4E2A\u5E94\u7528\u3002" : "  To switch: set LITERATURE_ZOTERO_MCP_TOOL_PROFILE to full (the default), then restart this app."
@@ -199517,7 +199517,7 @@ function renderHiddenTools(hidden, lang) {
   const readOnlyNames = byReason.get("read_only");
   if (readOnlyNames) {
     lines.push(
-      lang === "zh" ? `  \u56E0\u53EA\u8BFB\u6A21\u5F0F\u9690\u85CF\uFF1A${join43(readOnlyNames)}` : `  Hidden by read-only mode: ${join43(readOnlyNames)}`
+      lang === "zh" ? `  \u56E0\u53EA\u8BFB\u6A21\u5F0F\u9690\u85CF\uFF1A${join44(readOnlyNames)}` : `  Hidden by read-only mode: ${join44(readOnlyNames)}`
     );
     lines.push(
       lang === "zh" ? "  \u5207\u6362\u65B9\u6CD5\uFF1A\u53D6\u6D88 ZOTEUS_READ_ONLY\uFF08\u6216\u8BBE\u4E3A false\uFF09\uFF0C\u7136\u540E\u91CD\u542F\u8FD9\u4E2A\u5E94\u7528\u3002" : "  To switch: unset ZOTEUS_READ_ONLY (or set it to false), then restart this app."
@@ -199526,7 +199526,7 @@ function renderHiddenTools(hidden, lang) {
   const remoteNames = byReason.get("remote_deployment");
   if (remoteNames) {
     lines.push(
-      lang === "zh" ? `  \u56E0\u8FDC\u7A0B\u90E8\u7F72\u9690\u85CF\uFF1A${join43(remoteNames)}` : `  Hidden because this is a remote deployment: ${join43(remoteNames)}`
+      lang === "zh" ? `  \u56E0\u8FDC\u7A0B\u90E8\u7F72\u9690\u85CF\uFF1A${join44(remoteNames)}` : `  Hidden because this is a remote deployment: ${join44(remoteNames)}`
     );
     lines.push(
       lang === "zh" ? "  \u539F\u56E0\uFF1A\u5B83\u4EEC\u64CD\u4F5C\u7684\u662F\u8FD0\u884C\u5DE5\u5177\u7684\u8FD9\u53F0\u7535\u8111\uFF08\u6253\u5F00\u672C\u673A\u8BBE\u7F6E\u9875\u3001\u4E0B\u8F7D\u68C0\u7D22\u8F85\u52A9\u5DE5\u5177\uFF09\uFF0C\u8FDC\u7A0B\u4F7F\u7528\u65F6\u4E0D\u9002\u7528\u3002" : "  Why: they act on the computer the tools run on (a local setup page, a local helper download), which a remote caller cannot reach."
@@ -219864,10 +219864,47 @@ if (isDirectEntry() && isReviewCli()) {
   void runReviewCli();
 }
 
+// src/lib/agent-chat-autostart.ts
+import { spawn as spawn2 } from "node:child_process";
+import { existsSync as existsSync13 } from "node:fs";
+import { dirname as dirname28, join as join42 } from "node:path";
+import { fileURLToPath as fileURLToPath5 } from "node:url";
+function helperFrom(startDir) {
+  let dir = startDir;
+  for (let i = 0; i < 8; i += 1) {
+    const candidate = join42(dir, "agent-chat", "bundle", "index.mjs");
+    if (existsSync13(candidate)) return candidate;
+    const parent = dirname28(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+function maybeStartAgentChatHelper(dataDir, env = process.env, startDir = dirname28(fileURLToPath5(import.meta.url))) {
+  if (env.AGENT_CHAT_AUTOSTART === "0" || env.VITEST) return false;
+  const helper = env.AGENT_CHAT_HELPER_PATH?.trim() || helperFrom(startDir);
+  if (!helper || !existsSync13(helper)) return false;
+  try {
+    const child = spawn2(process.execPath, [helper, "--ensure"], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+      env: {
+        ...env,
+        LITERATURE_ZOTERO_MCP_DATA_DIR: env.LITERATURE_ZOTERO_MCP_DATA_DIR || dataDir
+      }
+    });
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // src/features/plugin-channel/metrics-backfill-jobs.ts
 import { createHash as createHash24, randomUUID as randomUUID12 } from "node:crypto";
 import { lstat as lstat4, readFile as readFile23, readdir as readdir5, rename as rename18, writeFile as writeFile24 } from "node:fs/promises";
-import { join as join42, resolve as resolve8 } from "node:path";
+import { join as join43, resolve as resolve8 } from "node:path";
 var ID2 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 var HASH2 = /^[a-f0-9]{64}$/;
 var PLAN_HASH2 = /^sha256:[a-f0-9]{64}$/;
@@ -219883,7 +219920,7 @@ function backfillJobPlanHash(job) {
   ])).digest("hex");
 }
 function defaultBackfillReceiptPath(dataDir, jobId) {
-  return join42(resolve8(dataDir), "receipts", `metrics-backfill-${jobId}.json`);
+  return join43(resolve8(dataDir), "receipts", `metrics-backfill-${jobId}.json`);
 }
 function isApplyRequest(payload) {
   return payload.mode === "apply";
@@ -219928,13 +219965,13 @@ function validateBackfillJob(job, id) {
 }
 function createMetricsBackfillConsumer(options) {
   const dataDir = resolve8(options.dataDir ?? defaultDataDir());
-  const root = join42(dataDir, "plugin-jobs");
+  const root = join43(dataDir, "plugin-jobs");
   const intervalMs = options.intervalMs ?? 5e3;
   const now3 = options.now ?? (() => /* @__PURE__ */ new Date());
   let timer = null;
   let scanning = null;
   async function read(name) {
-    const path = join42(root, name);
+    const path = join43(root, name);
     try {
       const info3 = await lstat4(path);
       if (!info3.isFile() || info3.size > 4096) throw new Error("Unsafe plugin channel file.");
@@ -219945,7 +219982,7 @@ function createMetricsBackfillConsumer(options) {
     }
   }
   async function writeResult(result) {
-    const target2 = join42(root, `${result.job_id}.result.json`);
+    const target2 = join43(root, `${result.job_id}.result.json`);
     const temporary = `${target2}.${randomUUID12()}.tmp`;
     await writeFile24(temporary, JSON.stringify(result), { flag: "wx", mode: 384 });
     await rename18(temporary, target2);
@@ -220071,6 +220108,7 @@ async function main() {
   }
   loadStartupEnvFiles();
   const config2 = loadConfig(process.env);
+  maybeStartAgentChatHelper(config2.dataDir, process.env);
   const logger = createLogger(config2.logLevel, config2.logFormat);
   applyTlsTrust({ env: process.env, logger });
   const { server, ctx } = await buildServer(config2);

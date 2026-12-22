@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Verifies the prebuilt single-file bundles the way an end user runs them: copied into a
-// folder with no node_modules anywhere above it. Run `npm run bundle` in runtime/ and
-// fulltext-runtime/ first.
+// folder with no node_modules anywhere above it. Run `npm run bundle` in runtime/,
+// fulltext-runtime/, and agent-chat/ first.
 //
 //   node scripts/verify-bundles.mjs [--plugin-dir <folder>]
 //
@@ -153,13 +153,13 @@ function assertNoNodeModulesAbove(dir) {
 
 function stage() {
   if (givenPluginDir) {
-    for (const name of ['runtime', 'fulltext-runtime']) {
+    for (const name of ['runtime', 'fulltext-runtime', 'agent-chat']) {
       if (!existsSync(join(pluginDir, name, 'bundle', 'index.mjs'))) throw new Error(`${pluginDir} has no ${name}/bundle/index.mjs.`);
     }
     assertNoNodeModulesAbove(pluginDir);
     return;
   }
-  for (const name of ['runtime', 'fulltext-runtime']) {
+  for (const name of ['runtime', 'fulltext-runtime', 'agent-chat']) {
     const source = join(repoRoot, name, 'bundle');
     if (!existsSync(join(source, 'index.mjs'))) {
       throw new Error(`Missing ${name}/bundle/index.mjs. Run "npm run bundle" in ${name}/ first.`);
@@ -180,6 +180,8 @@ function cleanEnv(extra = {}) {
     ...env,
     HOME: homeDir,
     USERPROFILE: homeDir,
+    AGENT_CHAT_AUTOSTART: '0',
+    AGENT_CHAT_SKIP_LOGIN_PATH: '1',
     LOCALAPPDATA: join(homeDir, 'AppData', 'Local'),
     APPDATA: join(homeDir, 'AppData', 'Roaming'),
     XDG_CONFIG_HOME: join(homeDir, '.config'),
@@ -465,6 +467,59 @@ try {
       && r.cidPages[0].includes('本研究采用纸质模型记录心力衰竭随访表的填写过程。')
       && r.cidPages[2].includes('结果显示，统一表头后两组的缺项计数均下降。'),
     join(repoRoot, 'runtime', 'tests', 'fixtures', 'review', 'zh-cid.pdf')));
+
+  await check('agent-chat bundle starts with --ensure, answers /v1/health, and stays single-instance', async () => {
+    const helperEntry = join(pluginDir, 'agent-chat', 'bundle', 'index.mjs');
+    const dataDir = join(work, 'agent-chat-data');
+    mkdirSync(dataDir, { recursive: true });
+    const env = cleanEnv({
+      LITERATURE_ZOTERO_MCP_DATA_DIR: dataDir,
+      AGENT_CHAT_AUTOSTART: '0',
+      AGENT_CHAT_SKIP_LOGIN_PATH: '1',
+      AGENT_CHAT_PLUGIN_ROOT: pluginDir,
+    });
+    const first = spawn(process.execPath, [helperEntry, '--ensure'], {
+      cwd: pluginDir,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    const firstErr = collect(first.stderr);
+    const firstCode = await withTimeout(new Promise((resolve) => first.once('exit', resolve)), 20_000, 'helper --ensure');
+    if (firstCode !== 0) throw new Error(`helper --ensure exited ${firstCode}: ${firstErr()}`);
+    const pairingPath = join(dataDir, 'agent-chat', 'helper.json');
+    if (!existsSync(pairingPath)) throw new Error('helper --ensure did not write helper.json');
+    const pairing = JSON.parse(readFileSync(pairingPath, 'utf8'));
+    const health = await fetch(`http://127.0.0.1:${pairing.port}/v1/health`, {
+      headers: { authorization: `Bearer ${pairing.token}` },
+    });
+    if (!health.ok) throw new Error(`helper health returned HTTP ${health.status}`);
+    const body = await health.json();
+    if (!Array.isArray(body.agents) || body.agents.length < 4) {
+      throw new Error(`helper health did not report the four CLIs: ${JSON.stringify(body)}`);
+    }
+    const second = spawn(process.execPath, [helperEntry, '--ensure'], {
+      cwd: pluginDir,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    const secondCode = await withTimeout(new Promise((resolve) => second.once('exit', resolve)), 20_000, 'second helper --ensure');
+    if (secondCode !== 0) throw new Error(`second --ensure exited ${secondCode}`);
+    const pairingAgain = JSON.parse(readFileSync(pairingPath, 'utf8'));
+    if (pairingAgain.pid !== pairing.pid || pairingAgain.port !== pairing.port) {
+      throw new Error('second --ensure started a duplicate helper');
+    }
+    try {
+      if (process.platform === 'win32') {
+        spawn('taskkill', ['/pid', String(pairing.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      } else {
+        process.kill(pairing.pid, 'SIGTERM');
+      }
+    } catch {
+      // helper may already have exited
+    }
+  });
 } catch (error) {
   report('set-up', false, error instanceof Error ? error.message : String(error));
 } finally {

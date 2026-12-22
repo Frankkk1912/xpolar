@@ -49,11 +49,22 @@ for (const name of readdirSync(dist)) {
   if (/^literature-metrics-.+\.xpi$/.test(name)) rmSync(resolve(dist, name), { force: true });
 }
 
-const archive = zipSync(collectFiles(root), { level: 9 });
+const files = collectFiles(root);
+const helperBundle = resolve(root, "..", "agent-chat", "bundle", "index.mjs");
+const helperVbs = resolve(root, "..", "agent-chat", "start-helper.vbs");
+if (!existsSync(helperBundle)) {
+  throw new Error("Missing agent-chat/bundle/index.mjs. Run npm run bundle in agent-chat/ first.");
+}
+files["helper/index.mjs"] = [new Uint8Array(readFileSync(helperBundle)), { mtime: stableMtime }];
+if (existsSync(helperVbs)) {
+  files["helper/start-helper.vbs"] = [new Uint8Array(readFileSync(helperVbs)), { mtime: stableMtime }];
+}
+
+const archive = zipSync(files, { level: 9 });
 writeFileSync(output, archive);
 
 const packaged = unzipSync(new Uint8Array(readFileSync(output)));
-for (const required of ["manifest.json", "bootstrap.js", "src/literature-metrics.js"]) {
+for (const required of ["manifest.json", "bootstrap.js", "src/literature-metrics.js", "src/agent-chat-launcher.js", "helper/index.mjs"]) {
   if (!Object.prototype.hasOwnProperty.call(packaged, required)) {
     throw new Error(`Generated XPI is missing required entry: ${required}`);
   }

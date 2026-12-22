@@ -38,9 +38,14 @@ list review-project artifacts for an item or slug and re-export Word plus the
 audit table through the runtime exporter. Refresh is serialized per slug,
 rejects path traversal, and does not change `GET /v1/health` or `POST /v1/turns`.
 
+End users do not start this helper from a terminal. The Zotero Ask sidebar and
+the Zotero MCP runtime start the bundled `agent-chat/bundle/index.mjs` in the
+background. Developers can still run it from a checkout:
+
 ```bash
 cd agent-chat
 npm ci
 npm test
-npx tsx src/index.ts
+npm run bundle
+node bundle/index.mjs
 ```

@@ -122,7 +122,7 @@ function cleanEnv(extra = {}) {
       delete env[key];
     }
   }
-  return { ...env, ...extra };
+  return { ...env, AGENT_CHAT_AUTOSTART: '0', ...extra };
 }
 
 function collect(stream, limit = 8000) {

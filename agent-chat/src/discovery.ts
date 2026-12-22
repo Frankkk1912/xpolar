@@ -1,6 +1,7 @@
 import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
+import { guiBinDirs } from './gui-path.js';
 
 export type AgentId = 'claude' | 'codex' | 'agent' | 'gemini';
 
@@ -52,10 +53,11 @@ export function wellKnownBinDirs(
   home = homedir(),
 ): string[] {
   const joinPath = pathApi(platform).join;
+  const extras = guiBinDirs(env, platform, home);
   if (platform === 'win32') {
     const appData = env.APPDATA?.trim() || joinPath(home, 'AppData', 'Roaming');
     const local = env.LOCALAPPDATA?.trim() || joinPath(home, 'AppData', 'Local');
-    return [
+    return uniqueDirs([
       joinPath(appData, 'npm'),
       joinPath(local, 'Programs', 'claude'),
       joinPath(local, 'Programs', 'codex'),
@@ -63,9 +65,10 @@ export function wellKnownBinDirs(
       joinPath(local, 'AnthropicClaude'),
       joinPath(home, '.local', 'bin'),
       joinPath(home, '.grok', 'bin'),
-    ];
+      ...extras,
+    ], platform);
   }
-  return [
+  return uniqueDirs([
     joinPath(home, '.local', 'bin'),
     '/usr/local/bin',
     '/opt/homebrew/bin',
@@ -73,7 +76,20 @@ export function wellKnownBinDirs(
     joinPath(home, 'n', 'bin'),
     joinPath(home, '.claude', 'local'),
     joinPath(home, '.grok', 'bin'),
-  ];
+    ...extras,
+  ], platform);
+}
+
+function uniqueDirs(dirs: string[], platform: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const dir of dirs) {
+    const key = platform === 'win32' ? dir.toLowerCase() : dir;
+    if (!dir || seen.has(key)) continue;
+    seen.add(key);
+    out.push(dir);
+  }
+  return out;
 }
 
 export function rebuildPath(

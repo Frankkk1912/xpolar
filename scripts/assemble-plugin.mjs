@@ -78,6 +78,9 @@ function assertStructure(manifest) {
     'fulltext-runtime/src/index.ts',
     'fulltext-runtime/package.json',
     'fulltext-runtime/package-lock.json',
+    'agent-chat/src/index.ts',
+    'agent-chat/package.json',
+    'agent-chat/package-lock.json',
     'literature-metrics/manifest.json',
     'tests',
     'scripts',
@@ -114,6 +117,7 @@ function assertManifest(manifest) {
     ['runtime', 'runtime'],
     ['fulltext-runtime', 'fulltext-runtime'],
     ['literature-metrics', 'literature-metrics'],
+    ['agent-chat', 'agent-chat'],
   ];
   const bundles = new Map((manifest.bundles ?? []).map((bundle) => [bundle.id, bundle]));
   for (const [id, path] of expectedBundles) {
@@ -129,11 +133,11 @@ function assertManifest(manifest) {
     }
   }
   const packages = new Map((manifest.packages ?? []).map((pkg) => [pkg.path, pkg]));
-  for (const path of ['runtime', 'fulltext-runtime', 'literature-metrics']) {
+  for (const path of ['runtime', 'fulltext-runtime', 'literature-metrics', 'agent-chat']) {
     if (!packages.has(path)) fail(`bundle-manifest.json is missing package ${path}`);
   }
   const artifacts = new Map((manifest.artifacts ?? []).map((artifact) => [artifact.path, artifact]));
-  for (const path of ['runtime/bundle/index.mjs', 'fulltext-runtime/bundle/index.mjs']) {
+  for (const path of ['runtime/bundle/index.mjs', 'fulltext-runtime/bundle/index.mjs', 'agent-chat/bundle/index.mjs']) {
     if (!artifacts.has(path)) fail(`bundle-manifest.json is missing artifact ${path}`);
   }
   return { packages: [...packages.values()], artifacts: [...artifacts.values()] };
@@ -157,7 +161,7 @@ function assertMcpResolution(artifacts) {
     fail(`.mcp.json is not readable JSON: ${error instanceof Error ? error.message : error}`);
     return;
   }
-  const expected = new Map(artifacts.map((artifact) => [artifact.mcp_server, artifact.path]));
+  const expected = new Map(artifacts.filter((artifact) => artifact.mcp_server).map((artifact) => [artifact.mcp_server, artifact.path]));
   const servers = mcp.mcpServers ?? {};
   for (const [name, artifactPath] of expected) {
     const server = servers[name];
@@ -319,4 +323,4 @@ if (failures.length) {
   throw new Error(`Workbench check failed:\n- ${failures.join('\n- ')}`);
 }
 process.stdout.write('Workbench check passed: structure, manifest inventory, build artifacts, lockfiles, and build inputs are rebuildable.\n');
-process.stdout.write('Committed marketplace bundles are not rebuilt by check. Refresh them with: cd runtime && npm run bundle; cd fulltext-runtime && npm run bundle.\n');
+process.stdout.write('Committed marketplace bundles are not rebuilt by check. Refresh them with: cd runtime && npm run bundle; cd fulltext-runtime && npm run bundle; cd agent-chat && npm run bundle.\n');

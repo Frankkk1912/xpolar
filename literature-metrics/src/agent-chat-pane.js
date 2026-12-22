@@ -29,8 +29,15 @@ var LiteratureAgentChatPane = (function () {
       reset: "New question",
       copyHandoff: "Copy handoff",
       placeholder: "Ask about this item…",
-      helperDown: "The local chat helper is not running. Start the XPOLAR agent-chat helper, then refresh. Zotero and the helper must use the same literature-zotero-mcp data directory.",
-      helperUnreachable: "The chat helper pairing file was found, but 127.0.0.1 did not answer. Restart the helper, then refresh.",
+      helperDown: "The local chat helper is not running.",
+      helperStarting: "Starting local helper…",
+      startHelper: "Start helper",
+      retryHelper: "Retry",
+      helperUnreachable: "The local chat helper did not answer. Start it again, then refresh.",
+      nodeMissing: "Node.js 22.13 or newer is required to run the local chat helper. Install Node.js, then click Start helper.",
+      nodeTooOld: "This Node.js is too old for the local chat helper. Install Node.js 22.13 or newer, then click Start helper.",
+      helperMissing: "The local chat helper is missing from this add-on. Reinstall the Zotero add-on, then click Start helper.",
+      installNode: "Install Node.js",
       unauthorized: "The helper rejected this pairing token. Restart the helper so it can write a fresh pairing file, then refresh.",
       mcpMissing: "The helper is running, but the XPOLAR Zotero tools are not ready. Finish XPOLAR setup, then refresh.",
       noCli: "No Claude Code, Codex, Grok Build, or Gemini CLI is available. Install and sign in to one of those CLIs, then refresh. This pane never asks for an API key.",
@@ -86,8 +93,15 @@ var LiteratureAgentChatPane = (function () {
       reset: "新问题",
       copyHandoff: "复制交接说明",
       placeholder: "询问这篇文献…",
-      helperDown: "本地对话助手没有在运行。请先启动 XPOLAR agent-chat 助手，再刷新。Zotero 和助手必须使用同一个 literature-zotero-mcp 数据目录。",
-      helperUnreachable: "已找到助手配对文件，但 127.0.0.1 没有响应。请重新启动助手后再刷新。",
+      helperDown: "本地对话助手没有在运行。",
+      helperStarting: "正在启动本地助手…",
+      startHelper: "启动助手",
+      retryHelper: "重试",
+      helperUnreachable: "本地对话助手没有响应。请重新启动后再刷新。",
+      nodeMissing: "运行本地对话助手需要 Node.js 22.13 或更新版本。请先安装 Node.js，再点“启动助手”。",
+      nodeTooOld: "当前 Node.js 版本过旧。请安装 Node.js 22.13 或更新版本，再点“启动助手”。",
+      helperMissing: "这个插件里没有本地对话助手。请重新安装 Zotero 插件，再点“启动助手”。",
+      installNode: "安装 Node.js",
       unauthorized: "助手拒绝了这次配对令牌。请重新启动助手以写入新的配对文件，然后再刷新。",
       mcpMissing: "助手已在运行，但 XPOLAR 的 Zotero 工具还没准备好。请先完成 XPOLAR 设置，再刷新。",
       noCli: "没有可用的 Claude Code、Codex、Grok Build 或 Gemini 命令行。请安装并登录其中一个，再刷新。这里不会要求填写 API 密钥。",
@@ -229,6 +243,18 @@ var LiteratureAgentChatPane = (function () {
     return strings.toolOther;
   }
 
+  function helperProbed(health) {
+    const state = health && health.state;
+    return state === "ready" || state === "mcp_missing" || state === "no_cli" || state === "signed_out";
+  }
+
+  function helperBusyState(health) {
+    const state = health && health.state;
+    return state === "helper_starting" || state === "helper_down" || state === "unreachable"
+      || state === "node_missing" || state === "node_too_old" || state === "helper_missing"
+      || state === "unauthorized";
+  }
+
   function statusText(strings, health) {
     const state = health && health.state;
     if (state === "ready") return strings.ready;
@@ -237,6 +263,10 @@ var LiteratureAgentChatPane = (function () {
     if (state === "signed_out") return strings.signedOut;
     if (state === "unauthorized") return strings.unauthorized;
     if (state === "unreachable") return strings.helperUnreachable;
+    if (state === "helper_starting") return strings.helperStarting;
+    if (state === "node_missing") return strings.nodeMissing;
+    if (state === "node_too_old") return strings.nodeTooOld;
+    if (state === "helper_missing") return strings.helperMissing;
     return strings.helperDown;
   }
 
@@ -324,6 +354,19 @@ var LiteratureAgentChatPane = (function () {
     if (typeof refresh.setAttribute === "function") refresh.setAttribute("type", "button");
     refresh.addEventListener("click", () => handlers && handlers.onRefresh && handlers.onRefresh());
     toolbar.appendChild(refresh);
+    const down = helperBusyState(safe.health) && safe.health.state !== "helper_starting" && safe.health.state !== "unauthorized";
+    if (down) {
+      const start = element(doc, "button", "start-helper", strings.startHelper);
+      if (typeof start.setAttribute === "function") start.setAttribute("type", "button");
+      start.addEventListener("click", () => handlers && handlers.onStartHelper && handlers.onStartHelper());
+      toolbar.appendChild(start);
+    }
+    if (safe.health && (safe.health.state === "node_missing" || safe.health.state === "node_too_old")) {
+      const install = element(doc, "button", "install-node", strings.installNode);
+      if (typeof install.setAttribute === "function") install.setAttribute("type", "button");
+      install.addEventListener("click", () => handlers && handlers.onInstallNode && handlers.onInstallNode());
+      toolbar.appendChild(install);
+    }
     root.appendChild(toolbar);
 
     root.appendChild(element(doc, "p", "status", statusText(strings, safe.health)));
@@ -333,14 +376,12 @@ var LiteratureAgentChatPane = (function () {
     root.appendChild(element(doc, "p", "scope", scopeBits.join(" · ")));
 
     const agents = element(doc, "div", "agents");
-    const healthAgents = (safe.health && safe.health.health && safe.health.health.agents)
-      || (safe.health && safe.health.agents)
-      || [
-        { id: "claude", label: strings.claude, cli_found: false, logged_in: false },
-        { id: "codex", label: strings.codex, cli_found: false, logged_in: false },
-        { id: "agent", label: strings.agent, cli_found: false, logged_in: false },
-        { id: "gemini", label: strings.gemini, cli_found: false, logged_in: false },
-      ];
+    const probed = helperProbed(safe.health);
+    const healthAgents = probed
+      ? ((safe.health && safe.health.health && safe.health.health.agents)
+        || (safe.health && safe.health.agents)
+        || [])
+      : [];
     for (const agent of healthAgents) {
       const ready = !!(agent.cli_found && agent.logged_in);
       const row = element(doc, "label", "agent-row");
@@ -644,7 +685,9 @@ var LiteratureAgentChatPane = (function () {
       if (snap && typeof snap.value === "string") state.question = snap.value;
       try {
         replaceChildren(state.body, render(state.doc, state, localeOf(Zotero), {
-          onRefresh: () => refreshHealth(state, { refresh: true }),
+          onRefresh: () => refreshHealth(state, { refresh: true, autoStart: true }),
+          onStartHelper: () => startHelper(state),
+          onInstallNode: () => openNodeDownload(),
           onSelectAgent: (id) => { state.selectedAgent = id; paint(state); },
           onQuestion: (value) => { state.question = value; },
           onAsk: () => ask(state),
@@ -662,9 +705,46 @@ var LiteratureAgentChatPane = (function () {
       }
     }
 
+    function applyLaunchFailure(state, result) {
+      const reason = result && result.reason;
+      if (reason === "node_missing") state.health = { state: "node_missing", reason };
+      else if (reason === "node_too_old") state.health = { state: "node_too_old", reason };
+      else if (reason === "helper_missing") state.health = { state: "helper_missing", reason };
+      else state.health = { state: "helper_down", reason: reason || "start_failed" };
+    }
+
+    async function startHelper(state) {
+      if (!deps.launcher || typeof deps.launcher.ensureStarted !== "function") {
+        state.health = { state: "helper_down", reason: "missing" };
+        paint(state);
+        return state.health;
+      }
+      state.health = { state: "helper_starting", reason: "starting" };
+      paint(state);
+      let result;
+      try { result = await deps.launcher.ensureStarted({ force: true }); }
+      catch { result = { ok: false, reason: "start_failed" }; }
+      if (!result || !result.ok) {
+        applyLaunchFailure(state, result);
+        paint(state);
+        return state.health;
+      }
+      return refreshHealth(state, { refresh: true });
+    }
+
+    function openNodeDownload() {
+      const url = (deps.launcher && deps.launcher.NODE_DOWNLOAD_URL)
+        || "https://nodejs.org/en/download";
+      try {
+        if (Zotero && typeof Zotero.launchURL === "function") Zotero.launchURL(url);
+      }
+      catch { /* opening the download page is best-effort */ }
+    }
+
     async function refreshHealth(state, options) {
       const background = !!(options && options.background);
       const refresh = !!(options && options.refresh);
+      const autoStart = !!(options && options.autoStart);
       const before = healthFingerprint(state);
       if (!deps.client || typeof deps.client.health !== "function") {
         state.health = { state: "helper_down", reason: "missing" };
@@ -673,6 +753,19 @@ var LiteratureAgentChatPane = (function () {
       }
       try { state.health = await deps.client.health(refresh ? { refresh: true } : undefined); }
       catch { state.health = { state: "unreachable", reason: "network" }; }
+      const down = state.health && (state.health.state === "helper_down" || state.health.state === "unreachable");
+      if (down && autoStart && deps.launcher && typeof deps.launcher.ensureStarted === "function") {
+        state.health = { state: "helper_starting", reason: "starting" };
+        if (!(background && state.painted && !state.busy && healthFingerprint(state) === before)) paint(state);
+        let result;
+        try { result = await deps.launcher.ensureStarted(); }
+        catch { result = { ok: false, reason: "start_failed" }; }
+        if (result && result.ok) {
+          try { state.health = await deps.client.health(refresh ? { refresh: true } : undefined); }
+          catch { state.health = { state: "unreachable", reason: "network" }; }
+        }
+        else applyLaunchFailure(state, result);
+      }
       const ready = (state.health.ready || []).map((agent) => agent.id);
       if (!ready.includes(state.selectedAgent)) state.selectedAgent = ready[0] || "";
       if (background && state.painted && !state.busy && healthFingerprint(state) === before) {
@@ -853,7 +946,7 @@ var LiteratureAgentChatPane = (function () {
           if (state.timer != null || !deps.schedule) return;
           state.timer = deps.schedule(() => {
             if (state.busy) return;
-            return refreshHealth(state, { background: true });
+            return refreshHealth(state, { background: true, autoStart: true });
           }, HEALTH_POLL_MS);
         },
         onDestroy(props) {
@@ -890,7 +983,7 @@ var LiteratureAgentChatPane = (function () {
           state.body = props.body;
           state.doc = props.doc;
           applyScope(state, props.item !== undefined ? props.item : state.passedItem, props.tabType || state.tabType);
-          return refreshHealth(state);
+          return refreshHealth(state, { autoStart: true });
         },
       });
     }
@@ -924,6 +1017,7 @@ var LiteratureAgentChatPane = (function () {
     emptyModel,
     handoffText,
     resolveChatScope,
+    helperProbed,
     CSS,
     PANE_ID,
     PLUGIN_ID,

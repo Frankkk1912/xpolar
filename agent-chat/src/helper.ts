@@ -1,13 +1,16 @@
+import { unlinkSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { createAgentCliAdapter } from './adapters/agent.js';
 import { createClaudeAdapter } from './adapters/claude.js';
 import { createCodexAdapter } from './adapters/codex.js';
 import { createGeminiAdapter } from './adapters/gemini.js';
 import { ensurePrivateDir } from './fs-private.js';
+import { applyGuiPath } from './gui-path.js';
 import { createHelperServer, listenLoopback } from './http-server.js';
+import { acquireInstanceLock, helperHealthOk } from './instance-lock.js';
 import { helperLog } from './log.js';
 import { createPairingToken, writePairingFile } from './pairing.js';
-import { agentChatDir, defaultDataDir } from './paths.js';
+import { agentChatDir, defaultDataDir, pairingFilePath } from './paths.js';
 import { discoverPluginRoot } from './plugin-root.js';
 import { readHelperSettings } from './settings.js';
 import type { RefreshReviewFn } from './reviews.js';
@@ -18,6 +21,7 @@ export interface StartedHelper {
   token: string;
   dataDir: string;
   server: Server;
+  alreadyRunning?: boolean;
   close: () => Promise<void>;
 }
 
@@ -37,8 +41,34 @@ export interface StartHelperOptions {
 
 export async function startHelper(options: StartHelperOptions = {}): Promise<StartedHelper> {
   const env = options.env ?? process.env;
+  applyGuiPath(env, { probeUserPath: env.AGENT_CHAT_SKIP_LOGIN_PATH !== '1' });
   const dataDir = options.dataDir ?? defaultDataDir(env);
   ensurePrivateDir(agentChatDir(dataDir));
+  if (await helperHealthOk(dataDir)) {
+    helperLog('helper already running; leaving the existing instance in place');
+    return {
+      port: 0,
+      token: '',
+      dataDir,
+      server: null as unknown as Server,
+      alreadyRunning: true,
+      close: async () => {},
+    };
+  }
+  const lock = acquireInstanceLock(dataDir);
+  if (!lock.acquired) {
+    if (await helperHealthOk(dataDir)) {
+      return {
+        port: 0,
+        token: '',
+        dataDir,
+        server: null as unknown as Server,
+        alreadyRunning: true,
+        close: async () => {},
+      };
+    }
+    throw Object.assign(new Error('Another helper instance holds the lock.'), { code: 'helper_locked' });
+  }
   const settings = readHelperSettings(dataDir);
   const pluginRoot = options.pluginRoot === undefined ? discoverPluginRoot(env) : options.pluginRoot;
   const token = createPairingToken();
@@ -93,7 +123,16 @@ export async function startHelper(options: StartHelperOptions = {}): Promise<Sta
         adapters.codex.cancel();
         adapters.agent.cancel();
         adapters.gemini.cancel();
-        server.close((error) => (error ? reject(error) : resolve()));
+        server.close((error) => {
+          lock.release();
+          try {
+            unlinkSync(pairingFilePath(dataDir));
+          } catch {
+            // pairing file may already be gone
+          }
+          if (error) reject(error);
+          else resolve();
+        });
       }),
   };
 }

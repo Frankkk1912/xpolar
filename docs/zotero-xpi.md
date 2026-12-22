@@ -56,6 +56,7 @@ checks it against `update_hash` (a SHA-256 of the file).
 From the repository root (Node.js `>=22.13`):
 
 ```bash
+cd agent-chat && npm ci && npm run bundle
 cd literature-metrics && npm ci && npm run check && npm run package
 ```
 

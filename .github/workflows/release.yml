@@ -46,6 +46,10 @@ jobs:
         working-directory: fulltext-runtime
         run: npm ci --no-audit --no-fund && npm run bundle
 
+      - name: Install and bundle agent-chat helper
+        working-directory: agent-chat
+        run: npm ci --no-audit --no-fund && npm run bundle
+
       - name: Verify bundles start with no node_modules
         run: node scripts/verify-bundles.mjs
 
@@ -69,6 +73,10 @@ jobs:
 
       - name: Install and bundle fulltext
         working-directory: fulltext-runtime
+        run: npm ci --no-audit --no-fund && npm run bundle
+
+      - name: Install and bundle agent-chat helper
+        working-directory: agent-chat
         run: npm ci --no-audit --no-fund && npm run bundle
 
       - name: Build the Zotero add-on

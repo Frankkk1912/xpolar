@@ -1,0 +1,54 @@
+import { writeFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { startHelper } from '../src/helper.js';
+import { acquireInstanceLock, helperHealthOk, lockFilePath, pidAlive } from '../src/instance-lock.js';
+import { fakeClaude, fakeCodex, repoRoot, tempDir } from './helpers.js';
+
+describe('single-instance helper lock', () => {
+  it('lets the first starter take the lock and blocks a live second holder', () => {
+    const dataDir = tempDir('xpolar-lock-');
+    const first = acquireInstanceLock(dataDir);
+    expect(first.acquired).toBe(true);
+    expect(pidAlive(process.pid)).toBe(true);
+    const second = acquireInstanceLock(dataDir);
+    expect(second.acquired).toBe(false);
+    expect(second.pid).toBe(process.pid);
+    first.release();
+    const third = acquireInstanceLock(dataDir);
+    expect(third.acquired).toBe(true);
+    third.release();
+  });
+
+  it('replaces a stale lock whose pid is gone', () => {
+    const dataDir = tempDir('xpolar-lock-stale-');
+    const first = acquireInstanceLock(dataDir);
+    first.release();
+    writeFileSync(lockFilePath(dataDir), `${JSON.stringify({ pid: 999_999_999 })}\n`);
+    const next = acquireInstanceLock(dataDir);
+    expect(next.acquired).toBe(true);
+    next.release();
+  });
+
+  it('does not start a second helper on the same data directory', async () => {
+    const dataDir = tempDir('xpolar-lock-helper-');
+    const helper = await startHelper({
+      dataDir,
+      pluginRoot: repoRoot,
+      claudePath: fakeClaude,
+      codexPath: fakeCodex,
+      env: { ...process.env, LITERATURE_ZOTERO_MCP_DATA_DIR: dataDir, AGENT_CHAT_SKIP_LOGIN_PATH: '1' },
+    });
+    try {
+      expect(await helperHealthOk(dataDir)).toBe(true);
+      const again = await startHelper({
+        dataDir,
+        pluginRoot: repoRoot,
+        env: { ...process.env, LITERATURE_ZOTERO_MCP_DATA_DIR: dataDir, AGENT_CHAT_SKIP_LOGIN_PATH: '1' },
+      });
+      expect(again.alreadyRunning).toBe(true);
+      expect(await helperHealthOk(dataDir)).toBe(true);
+    } finally {
+      await helper.close();
+    }
+  });
+});
