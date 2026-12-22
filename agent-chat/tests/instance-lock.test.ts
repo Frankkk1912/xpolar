@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createConnection } from 'node:net';
 import { dirname } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { startHelper } from '../src/helper.js';
@@ -64,5 +65,28 @@ describe('single-instance helper lock', () => {
     } finally {
       await helper.close();
     }
+  });
+
+  it('releases the lock even when a client connection stays open', async () => {
+    const dataDir = tempDir('xpolar-lock-close-');
+    const helper = await startHelper({
+      dataDir,
+      pluginRoot: repoRoot,
+      claudePath: fakeClaude,
+      codexPath: fakeCodex,
+      env: { ...process.env, LITERATURE_ZOTERO_MCP_DATA_DIR: dataDir, AGENT_CHAT_SKIP_LOGIN_PATH: '1' },
+    });
+    const socket = createConnection({ host: '127.0.0.1', port: helper.port });
+    await new Promise<void>((resolve, reject) => {
+      socket.once('connect', () => resolve());
+      socket.once('error', reject);
+    });
+    const started = Date.now();
+    await helper.close();
+    expect(Date.now() - started).toBeLessThan(2000);
+    socket.destroy();
+    const next = acquireInstanceLock(dataDir);
+    expect(next.acquired).toBe(true);
+    next.release();
   });
 });

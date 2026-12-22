@@ -248,6 +248,68 @@ test("ensureStarted does not treat a leftover old helper as a successful start",
   assert.equal(result.health.health.helper_build, LiteratureAgentChatLauncher.sha256Hex(bundled));
 });
 
+test("a lock whose pid is dead does not block helper replacement", async () => {
+  const { LiteratureAgentChatLauncher } = load();
+  const bundled = "export default 5;\n";
+  const build = LiteratureAgentChatLauncher.sha256Hex(bundled);
+  let spawned = 0;
+  let running = false;
+  let oldUp = true;
+  const launcher = LiteratureAgentChatLauncher.create({
+    dataDir: "/data",
+    join: (...parts) => parts.join("/"),
+    exists: async (path) => path === "/usr/local/bin/node" || path.endsWith("helper.lock") || path.endsWith("index.mjs"),
+    readLock: async () => JSON.stringify({ pid: 999999999 }),
+    pidAlive: async () => false,
+    findNode: async () => "/usr/local/bin/node",
+    readBundledHelper: async () => bundled,
+    writeHelper: async () => {},
+    stopHelper: async () => { oldUp = false; },
+    spawnHelper: async () => { spawned += 1; running = true; },
+    health: async () => {
+      if (running) return { state: "ready", health: { helper_version: "0.14.1", helper_build: build } };
+      if (oldUp) return { state: "ready", health: { helper_version: "0.14.1", helper_build: "old-build" } };
+      return { state: "helper_down" };
+    },
+  });
+  const result = await launcher.ensureStarted({ timeoutMs: 500 });
+  assert.equal(result.ok, true);
+  assert.equal(spawned, 1);
+});
+
+test("a lock whose pid is alive is still treated as held", async () => {
+  const { LiteratureAgentChatLauncher } = load();
+  const bundled = "export default 6;\n";
+  let spawned = 0;
+  let oldUp = true;
+  const launcher = LiteratureAgentChatLauncher.create({
+    dataDir: "/data",
+    join: (...parts) => parts.join("/"),
+    exists: async (path) => path.endsWith("helper.lock") || path === "/usr/local/bin/node",
+    readLock: async () => JSON.stringify({ pid: 4242 }),
+    pidAlive: async (pid) => pid === 4242,
+    releaseTimeoutMs: 200,
+    findNode: async () => "/usr/local/bin/node",
+    readBundledHelper: async () => bundled,
+    writeHelper: async () => {},
+    health: async () => (oldUp
+      ? { state: "ready", health: { helper_version: "0.14.1", helper_build: "old-build" } }
+      : { state: "helper_down" }),
+    stopHelper: async () => { oldUp = false; },
+    spawnHelper: async () => { spawned += 1; },
+  });
+  const result = await launcher.ensureStarted({ timeoutMs: 200 });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "replace_failed");
+  assert.equal(spawned, 0);
+});
+
+test("launcher escalates a stuck POSIX helper stop to SIGKILL", () => {
+  const launcher = source("src/agent-chat-launcher.js");
+  assert.match(launcher, /\["-KILL", String\(pid\)\]/);
+  assert.match(source("src/agent-chat-launcher.js"), /pidAlive/);
+});
+
 test("launcher reads the packaged helper with the injected fetch fallback", () => {
   const launcher = source("src/agent-chat-launcher.js");
   const bootstrap = source("bootstrap.js");

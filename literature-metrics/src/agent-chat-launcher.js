@@ -266,13 +266,32 @@ var LiteratureAgentChatLauncher = (function () {
       return join(deps.dataDir, "agent-chat", "helper.lock");
     }
 
+    async function readLockPid() {
+      if (typeof deps.readLock === "function") {
+        try {
+          const parsed = JSON.parse(await deps.readLock());
+          return parsed && typeof parsed.pid === "number" ? parsed.pid : null;
+        }
+        catch { return null; }
+      }
+      return null;
+    }
+
+    async function lockStillHeld() {
+      if (typeof deps.lockStillHeld === "function") return deps.lockStillHeld();
+      if (typeof deps.exists !== "function" || !(await deps.exists(helperLockPath()))) return false;
+      const pid = await readLockPid();
+      if (!pid) return true;
+      if (typeof deps.pidAlive === "function") return deps.pidAlive(pid);
+      return true;
+    }
+
     async function helperReleased() {
       if (typeof deps.helperReleased === "function") return deps.helperReleased();
       const health = await probeHealth();
       const down = !health || health.state === "helper_down" || health.state === "unreachable";
       if (!down) return false;
-      if (typeof deps.exists === "function" && await deps.exists(helperLockPath())) return false;
-      return true;
+      return !(await lockStillHeld());
     }
 
     async function waitUntilReleased(timeoutMs) {
@@ -328,9 +347,10 @@ var LiteratureAgentChatLauncher = (function () {
         }
         if (healthy) {
           await stopRunningHelper();
-          if (!(await waitUntilReleased(8000))) {
+          const releaseWait = typeof deps.releaseTimeoutMs === "number" ? deps.releaseTimeoutMs : 8000;
+          if (!(await waitUntilReleased(releaseWait))) {
             if (typeof deps.killHelper === "function") await deps.killHelper();
-            if (!(await waitUntilReleased(4000))) {
+            if (!(await waitUntilReleased(Math.min(releaseWait, 4000)))) {
               lastFailure = { ok: false, reason: "replace_failed" };
               return lastFailure;
             }
@@ -519,6 +539,36 @@ var LiteratureAgentChatLauncher = (function () {
       catch { return null; }
     }
 
+    async function pidAlive(pid) {
+      if (!Number.isInteger(pid) || pid <= 0) return false;
+      if (Zotero.isWin) {
+        try {
+          const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
+          const proc = await Subprocess.call({
+            command: "C:\\Windows\\System32\\tasklist.exe",
+            arguments: ["/FI", "PID eq " + pid, "/FO", "CSV", "/NH"],
+            stderr: "pipe",
+          });
+          let stdout = "";
+          if (proc.stdout && typeof proc.stdout.readString === "function") stdout = await proc.stdout.readString();
+          await proc.wait();
+          return stdout.includes(String(pid));
+        }
+        catch { return true; }
+      }
+      try {
+        const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
+        const proc = await Subprocess.call({
+          command: "/bin/kill",
+          arguments: ["-0", String(pid)],
+          stderr: "pipe",
+        });
+        const waited = await proc.wait();
+        return !waited || waited.exitCode === 0;
+      }
+      catch { return false; }
+    }
+
     async function killPid(pid) {
       if (!Number.isInteger(pid) || pid <= 0) return;
       if (Zotero.isWin) {
@@ -526,6 +576,12 @@ var LiteratureAgentChatLauncher = (function () {
         return;
       }
       await runProcess("/bin/kill", ["-TERM", String(pid)], {}, true);
+      const started = Date.now();
+      while (Date.now() - started < 1500) {
+        if (!(await pidAlive(pid))) return;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      if (await pidAlive(pid)) await runProcess("/bin/kill", ["-KILL", String(pid)], {}, true);
     }
 
     async function helperStillUp() {
@@ -557,7 +613,20 @@ var LiteratureAgentChatLauncher = (function () {
       const releasedAt = Date.now();
       while (Date.now() - releasedAt < 8000) {
         const lockPath = PathUtils.join(dataDir, "agent-chat", "helper.lock");
-        if (!(await helperStillUp()) && !(await exists(lockPath))) return;
+        let lockHeld = false;
+        if (await exists(lockPath)) {
+          let pid = null;
+          try {
+            const text = typeof IOUtils.readUTF8 === "function"
+              ? await IOUtils.readUTF8(lockPath)
+              : new TextDecoder("utf-8").decode(await IOUtils.read(lockPath));
+            const parsed = JSON.parse(text);
+            pid = parsed && typeof parsed.pid === "number" ? parsed.pid : null;
+          }
+          catch { pid = null; }
+          lockHeld = !pid || await pidAlive(pid);
+        }
+        if (!(await helperStillUp()) && !lockHeld) return;
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
     }
@@ -658,6 +727,13 @@ var LiteratureAgentChatLauncher = (function () {
       killHelper,
       nodeVersion,
       health: input.health,
+      readLock: async () => {
+        const lockPath = PathUtils.join(dataDir, "agent-chat", "helper.lock");
+        if (!(await exists(lockPath))) return "";
+        if (typeof IOUtils.readUTF8 === "function") return IOUtils.readUTF8(lockPath);
+        return new TextDecoder("utf-8").decode(await IOUtils.read(lockPath));
+      },
+      pidAlive,
       pluginRoot: () => String(envGet("AGENT_CHAT_PLUGIN_ROOT") || envGet("XPOLAR_PLUGIN_ROOT") || "").trim() || null,
     });
   }

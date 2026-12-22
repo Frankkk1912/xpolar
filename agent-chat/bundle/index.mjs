@@ -7300,7 +7300,10 @@ async function startHelper(options = {}) {
       adapters.codex.cancel();
       adapters.agent.cancel();
       adapters.gemini.cancel();
-      server.close((error) => {
+      let settled = false;
+      const finish = (error) => {
+        if (settled) return;
+        settled = true;
         lock.release();
         try {
           unlinkSync4(pairingFilePath(dataDir));
@@ -7308,7 +7311,10 @@ async function startHelper(options = {}) {
         }
         if (error) reject(error);
         else resolve6();
-      });
+      };
+      server.close((error) => finish(error ?? void 0));
+      if (typeof server.closeAllConnections === "function") server.closeAllConnections();
+      setTimeout(() => finish(), 1500).unref();
     });
     return closing;
   };

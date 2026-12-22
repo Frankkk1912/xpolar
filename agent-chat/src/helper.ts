@@ -145,7 +145,10 @@ export async function startHelper(options: StartHelperOptions = {}): Promise<Sta
       adapters.codex.cancel();
       adapters.agent.cancel();
       adapters.gemini.cancel();
-      server.close((error) => {
+      let settled = false;
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
         lock.release();
         try {
           unlinkSync(pairingFilePath(dataDir));
@@ -154,7 +157,11 @@ export async function startHelper(options: StartHelperOptions = {}): Promise<Sta
         }
         if (error) reject(error);
         else resolve();
-      });
+      };
+      server.close((error) => finish(error ?? undefined));
+      // server.close waits for open connections. Do not hold the lock forever.
+      if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+      setTimeout(() => finish(), 1500).unref();
     });
     return closing;
   };
