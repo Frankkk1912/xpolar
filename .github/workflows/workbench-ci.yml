@@ -67,9 +67,9 @@ jobs:
         working-directory: fulltext-runtime
         run: npm ci --no-audit --no-fund && npm run typecheck && npm test
 
-      - name: Agent chat helper install, typecheck, and test
+      - name: Agent chat helper install, typecheck, test, and bundle
         working-directory: agent-chat
-        run: npm ci --no-audit --no-fund && npm run typecheck && npm test
+        run: npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run bundle
 
       - name: Literature metrics install, test, check, and package
         working-directory: literature-metrics
@@ -125,6 +125,10 @@ jobs:
 
       - name: Install and bundle fulltext
         working-directory: fulltext-runtime
+        run: npm ci --no-audit --no-fund && npm run bundle
+
+      - name: Install and bundle agent-chat helper
+        working-directory: agent-chat
         run: npm ci --no-audit --no-fund && npm run bundle
 
       - name: Build the Zotero add-on

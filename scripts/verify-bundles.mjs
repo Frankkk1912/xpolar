@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Verifies the prebuilt single-file bundles the way an end user runs them: copied into a
-// folder with no node_modules anywhere above it. Run `npm run bundle` in runtime/ and
-// fulltext-runtime/ first.
+// folder with no node_modules anywhere above it. Run `npm run bundle` in runtime/,
+// fulltext-runtime/, and agent-chat/ first.
 //
 //   node scripts/verify-bundles.mjs [--plugin-dir <folder>]
 //
@@ -20,7 +20,7 @@
 //
 // The MCP client comes from runtime/node_modules because it is only the test driver; the
 // servers under test never see that folder.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -153,13 +153,13 @@ function assertNoNodeModulesAbove(dir) {
 
 function stage() {
   if (givenPluginDir) {
-    for (const name of ['runtime', 'fulltext-runtime']) {
+    for (const name of ['runtime', 'fulltext-runtime', 'agent-chat']) {
       if (!existsSync(join(pluginDir, name, 'bundle', 'index.mjs'))) throw new Error(`${pluginDir} has no ${name}/bundle/index.mjs.`);
     }
     assertNoNodeModulesAbove(pluginDir);
     return;
   }
-  for (const name of ['runtime', 'fulltext-runtime']) {
+  for (const name of ['runtime', 'fulltext-runtime', 'agent-chat']) {
     const source = join(repoRoot, name, 'bundle');
     if (!existsSync(join(source, 'index.mjs'))) {
       throw new Error(`Missing ${name}/bundle/index.mjs. Run "npm run bundle" in ${name}/ first.`);
@@ -180,6 +180,8 @@ function cleanEnv(extra = {}) {
     ...env,
     HOME: homeDir,
     USERPROFILE: homeDir,
+    AGENT_CHAT_AUTOSTART: '0',
+    AGENT_CHAT_SKIP_LOGIN_PATH: '1',
     LOCALAPPDATA: join(homeDir, 'AppData', 'Local'),
     APPDATA: join(homeDir, 'AppData', 'Roaming'),
     XDG_CONFIG_HOME: join(homeDir, '.config'),
@@ -465,10 +467,95 @@ try {
       && r.cidPages[0].includes('本研究采用纸质模型记录心力衰竭随访表的填写过程。')
       && r.cidPages[2].includes('结果显示，统一表头后两组的缺项计数均下降。'),
     join(repoRoot, 'runtime', 'tests', 'fixtures', 'review', 'zh-cid.pdf')));
+
+  await check('agent-chat bundle starts with --ensure, answers /v1/health, and stays single-instance', async () => {
+    const helperEntry = join(pluginDir, 'agent-chat', 'bundle', 'index.mjs');
+    const dataDir = join(work, 'agent-chat-data');
+    mkdirSync(dataDir, { recursive: true });
+    const env = cleanEnv({
+      LITERATURE_ZOTERO_MCP_DATA_DIR: dataDir,
+      AGENT_CHAT_AUTOSTART: '0',
+      AGENT_CHAT_SKIP_LOGIN_PATH: '1',
+      AGENT_CHAT_PLUGIN_ROOT: pluginDir,
+    });
+    const first = spawn(process.execPath, [helperEntry, '--ensure'], {
+      cwd: dataDir,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    const firstErr = collect(first.stderr);
+    const firstCode = await withTimeout(new Promise((resolve) => first.once('exit', resolve)), 20_000, 'helper --ensure');
+    if (firstCode !== 0) throw new Error(`helper --ensure exited ${firstCode}: ${firstErr()}`);
+    const pairingPath = join(dataDir, 'agent-chat', 'helper.json');
+    if (!existsSync(pairingPath)) throw new Error('helper --ensure did not write helper.json');
+    const pairing = JSON.parse(readFileSync(pairingPath, 'utf8'));
+    const health = await fetch(`http://127.0.0.1:${pairing.port}/v1/health`, {
+      headers: { authorization: `Bearer ${pairing.token}` },
+    });
+    if (!health.ok) throw new Error(`helper health returned HTTP ${health.status}`);
+    const body = await health.json();
+    if (!Array.isArray(body.agents) || body.agents.length < 4) {
+      throw new Error(`helper health did not report the four CLIs: ${JSON.stringify(body)}`);
+    }
+    const second = spawn(process.execPath, [helperEntry, '--ensure'], {
+      cwd: dataDir,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    const secondCode = await withTimeout(new Promise((resolve) => second.once('exit', resolve)), 20_000, 'second helper --ensure');
+    if (secondCode !== 0) throw new Error(`second --ensure exited ${secondCode}`);
+    const pairingAgain = JSON.parse(readFileSync(pairingPath, 'utf8'));
+    if (pairingAgain.pid !== pairing.pid || pairingAgain.port !== pairing.port) {
+      throw new Error('second --ensure started a duplicate helper');
+    }
+    await stopHelperPid(pairing.pid);
+  });
 } catch (error) {
   report('set-up', false, error instanceof Error ? error.message : String(error));
 } finally {
-  rmSync(work, { recursive: true, force: true });
+  await removeWorkDir(work);
+}
+
+function helperPidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function stopHelperPid(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    } else {
+      process.kill(pid, 'SIGTERM');
+    }
+  } catch {
+    // helper may already have exited
+  }
+  const started = Date.now();
+  while (helperPidAlive(pid) && Date.now() - started < 5_000) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+async function removeWorkDir(dir) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = error && error.code;
+      if (code !== 'EBUSY' && code !== 'EPERM' && code !== 'ENOTEMPTY') throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  rmSync(dir, { recursive: true, force: true });
 }
 
 // On GitHub Actions, put the result on the run's summary page so a Windows failure can be

@@ -32,6 +32,8 @@ export interface HelperServerOptions {
   nodePath?: string;
   refreshReview?: RefreshReviewFn;
   healthCacheTtlMs?: number;
+  helperBuild?: string;
+  requestShutdown?: () => void;
 }
 
 interface ActiveTurn {
@@ -135,7 +137,13 @@ export function createHelperServer(options: HelperServerOptions): Server {
           options.pluginRoot,
           { refresh },
         );
-        sendJson(res, 200, health);
+        sendJson(res, 200, { ...health, helper_build: options.helperBuild ?? '' });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/v1/shutdown') {
+        sendJson(res, 200, { ok: true });
+        options.requestShutdown?.();
         return;
       }
 

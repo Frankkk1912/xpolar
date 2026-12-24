@@ -91,6 +91,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`version must look like 1.2.3, got "$
 for (const [relative, step] of [
   ['runtime/bundle/index.mjs', 'npm run bundle (in runtime/)'],
   ['fulltext-runtime/bundle/index.mjs', 'npm run bundle (in fulltext-runtime/)'],
+  ['agent-chat/bundle/index.mjs', 'npm run bundle (in agent-chat/)'],
 ]) {
   if (!existsSync(join(repoRoot, relative))) fail(`missing ${relative}. Run ${step} first.`);
 }
@@ -116,6 +117,9 @@ for (const dir of ['.claude-plugin', '.codex-plugin', '.codebuddy-plugin', '.cur
 copyTree(join(repoRoot, 'skills'), join(pluginRoot, 'skills'), (name) => name === 'tests' || name === '__pycache__' || name.endsWith('.pyc'));
 copyTree(join(repoRoot, 'runtime', 'bundle'), join(pluginRoot, 'runtime', 'bundle'));
 copyTree(join(repoRoot, 'fulltext-runtime', 'bundle'), join(pluginRoot, 'fulltext-runtime', 'bundle'));
+copyTree(join(repoRoot, 'agent-chat', 'bundle'), join(pluginRoot, 'agent-chat', 'bundle'));
+mkdirSync(join(pluginRoot, 'agent-chat'), { recursive: true });
+cpSync(join(repoRoot, 'agent-chat', 'start-helper.vbs'), join(pluginRoot, 'agent-chat', 'start-helper.vbs'));
 // Cursor/Grok manifests declare logo paths relative to the plugin root.
 copyTree(join(repoRoot, 'assets'), join(pluginRoot, 'assets'));
 // Double-click setup for hosts whose sandbox cannot start a server or a browser. Each runs

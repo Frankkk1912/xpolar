@@ -31,6 +31,8 @@
 # Prebuilt MCP marketplace bundles must not get EOL conversion (CI drift check).
 runtime/bundle/** binary
 fulltext-runtime/bundle/** binary
+agent-chat/bundle/** binary
+agent-chat/start-helper.vbs text eol=crlf
 
 # Extensionless license files would otherwise become CRLF on Windows checkouts
 # (text=auto) and make freshly copied bundle notices differ from git.

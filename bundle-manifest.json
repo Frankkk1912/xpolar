@@ -45,6 +45,12 @@
       "path": "literature-metrics",
       "kind": "zotero-xpi",
       "markers": ["manifest.json", "package.json", "package-lock.json", "bootstrap.js"]
+    },
+    {
+      "id": "agent-chat",
+      "path": "agent-chat",
+      "kind": "helper-runtime",
+      "markers": ["package.json", "package-lock.json", "src/index.ts", "tsconfig.json", "bundle/index.mjs"]
     }
   ],
   "host_manifests": [
@@ -78,6 +84,13 @@
       "build_entry": "bootstrap.js",
       "build": "npm run package",
       "typecheck": "npm run check"
+    },
+    {
+      "path": "agent-chat",
+      "lockfile": "package-lock.json",
+      "build_entry": "src/index.ts",
+      "build": "npm run bundle",
+      "typecheck": "npm run typecheck"
     }
   ],
   "artifacts": [
@@ -92,6 +105,11 @@
       "role": "mcp-stdio-entry",
       "mcp_server": "ai4s-literature-fulltext",
       "produced_by": "cd fulltext-runtime && npm ci && npm run bundle"
+    },
+    {
+      "path": "agent-chat/bundle/index.mjs",
+      "role": "agent-chat-helper-entry",
+      "produced_by": "cd agent-chat && npm ci && npm run bundle"
     }
   ]
 }

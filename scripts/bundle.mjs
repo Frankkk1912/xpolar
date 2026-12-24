@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Bundles one MCP runtime into a single ESM file so end users need no
-// `npm install` and no TypeScript build.
+// Bundles one MCP runtime or the agent-chat helper into a single ESM file so
+// end users need no `npm install` and no TypeScript build.
 //
-//   node scripts/bundle.mjs <package-dir>      e.g. runtime or fulltext-runtime
+//   node scripts/bundle.mjs <package-dir>      e.g. runtime, fulltext-runtime, or agent-chat
 //
 // Output, inside <package-dir>/bundle/:
-//   index.mjs                 the whole server, dependencies included
+//   index.mjs                 the whole program, dependencies included
 //   index.mjs.LEGAL.txt       third-party license comments esbuild extracted (when any)
 //   public/onboarding/        the setup page, when the package has src/public/onboarding
-//   cmaps/, standard_fonts/   pdfjs text extraction assets
+//   cmaps/, standard_fonts/   pdfjs text extraction assets, when the package depends on pdfjs-dist
 //   LICENSE, THIRD_PARTY_NOTICES.md, licenses/   copied from the package when present
 //
 // esbuild is resolved from the package's own node_modules, so run `npm ci` there first.
@@ -94,10 +94,13 @@ export async function bundlePackage(packageDir, { outDir = join(packageDir, 'bun
   mkdirSync(outDir, { recursive: true });
   const outfile = await buildBundle({ packageDir, outfile: join(outDir, 'index.mjs') });
 
-  const packageRequire = createRequire(join(packageDir, 'package.json'));
-  const pdfjsRoot = dirname(packageRequire.resolve('pdfjs-dist/package.json'));
-  for (const name of ['cmaps', 'standard_fonts']) {
-    cpSync(join(pdfjsRoot, name), join(outDir, name), { recursive: true });
+  const packageJson = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'));
+  if (packageJson.dependencies?.['pdfjs-dist'] || packageJson.devDependencies?.['pdfjs-dist']) {
+    const packageRequire = createRequire(join(packageDir, 'package.json'));
+    const pdfjsRoot = dirname(packageRequire.resolve('pdfjs-dist/package.json'));
+    for (const name of ['cmaps', 'standard_fonts']) {
+      cpSync(join(pdfjsRoot, name), join(outDir, name), { recursive: true });
+    }
   }
 
   const publicSource = join(packageDir, 'src', 'public', 'onboarding');

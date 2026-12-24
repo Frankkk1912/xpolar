@@ -10,9 +10,18 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
 ### Added
 
+- Zero-terminal Ask helper startup: a self-contained `agent-chat` bundle ships in the plugin archive and the Zotero add-on. Zotero starts the helper in the background with no console window, the Ask sidebar has a one-click **Start helper** action, and the Zotero MCP runtime can start the same helper. Node.js and the signed-in CLIs are resolved from GUI-missing install locations. A lockfile keeps one helper per `literature-zotero-mcp` data directory.
+
 ### Changed
 
+- The Ask sidebar no longer lists Claude Code, Codex, Grok Build, or Gemini CLI as `not installed` while the local helper is stopped or still starting. Per-CLI install state appears only after the running helper has probed the machine.
+
 ### Fixed
+
+- Ask helper startup now keeps the Node binary the launcher version-checked, tries later Node installs when the first one is too old, replaces a detached helper after an add-on update, expands Windows user PATH variables, and avoids deleting a live helper lock during stale cleanup.
+- Replacing an old Ask helper waits until that process and `helper.lock` are gone, kills a helper that ignores shutdown, and does not report success while the previous build is still answering.
+- A leftover `helper.lock` whose pid is dead no longer blocks replacement, and a stuck POSIX helper is stopped with `SIGKILL` after `SIGTERM`.
+- A failed or partial helper pid probe is no longer treated as proof that the helper has exited.
 
 ## [0.14.1] - 2026-12-20
 

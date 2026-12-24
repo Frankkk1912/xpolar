@@ -79,20 +79,86 @@ test("status copy covers helper-down, missing CLI, and never offers an API key f
     health: { state: "helper_down", reason: "missing" },
   }, "en", {});
   assert.match(flatText(down), /helper is not running/);
-  assert.match(flatText(down), /literature-zotero-mcp/);
+  assert.match(flatText(down), /Start helper/);
+  assert.doesNotMatch(flatText(down), /not installed/);
+  assert.doesNotMatch(flatText(down), /Claude Code ·/);
   assert.equal(walkAll(down, "input").some((node) => node.attributes.type === "password"), false);
   assert.doesNotMatch(flatText(down), /API key/);
+
+  const starting = LiteratureAgentChatPane.render(doc, {
+    ...LiteratureAgentChatPane.emptyModel(),
+    health: { state: "helper_starting", reason: "starting" },
+  }, "en", {});
+  assert.match(flatText(starting), /Starting local helper/);
+  assert.doesNotMatch(flatText(starting), /not installed/);
+  assert.equal(walkAll(starting, ".start-helper").length, 0);
+
+  const missingNode = LiteratureAgentChatPane.render(doc, {
+    ...LiteratureAgentChatPane.emptyModel(),
+    health: { state: "node_missing", reason: "node_missing" },
+  }, "en", {});
+  assert.match(flatText(missingNode), /Node\.js 22\.13/);
+  assert.match(flatText(missingNode), /Install Node\.js/);
+  assert.doesNotMatch(flatText(missingNode), /npm ci|npx tsx|git checkout/);
 
   const noCli = LiteratureAgentChatPane.render(doc, {
     ...LiteratureAgentChatPane.emptyModel(),
     health: { state: "no_cli", health: { agents: [
       { id: "claude", cli_found: false, logged_in: false },
       { id: "codex", cli_found: false, logged_in: false },
+      { id: "agent", cli_found: false, logged_in: false },
+      { id: "gemini", cli_found: false, logged_in: false },
     ] } },
   }, "zh", {});
   assert.match(flatText(noCli), /没有可用的 Claude Code、Codex、Grok Build 或 Gemini/);
   assert.match(flatText(noCli), /不会要求填写 API 密钥/);
+  assert.match(flatText(noCli), /未安装/);
   assert.match(LiteratureAgentChatPane.CSS, /CanvasText/);
+});
+
+test("Start helper asks the launcher to start, then shows probed CLI rows", async () => {
+  const { LiteratureAgentChatPane } = load();
+  let section;
+  let starts = 0;
+  let healthState = { state: "helper_down", reason: "missing" };
+  LiteratureAgentChatPane.register({
+    Zotero: {
+      locale: "en-US",
+      ItemPaneManager: { registerSection(options) { section = options; return "pane"; } },
+    },
+    client: {
+      inFlight: () => false,
+      async health() { return healthState; },
+    },
+    launcher: {
+      async ensureStarted() {
+        starts += 1;
+        healthState = {
+          state: "ready",
+          health: { agents: [
+            { id: "claude", cli_found: true, logged_in: true },
+            { id: "codex", cli_found: false, logged_in: false },
+            { id: "agent", cli_found: false, logged_in: false },
+            { id: "gemini", cli_found: false, logged_in: false },
+          ] },
+          ready: [{ id: "claude", cli_found: true, logged_in: true }],
+        };
+        return { ok: true };
+      },
+    },
+    schedule() { return 1; },
+    cancel() {},
+  });
+  const doc = createDocument();
+  const body = createElement("section");
+  const item = { key: "ABCD1234", isRegularItem: () => true, getField: () => "Paper" };
+  section.onInit({ body, doc, item, tabType: "library" });
+  section.onRender({ body, doc, item, tabType: "library" });
+  await section.onAsyncRender({ body, doc, item, tabType: "library" });
+  assert.equal(starts, 1);
+  assert.match(flatText(body), /Helper ready/);
+  assert.match(flatText(body), /Claude Code · ready/);
+  assert.match(flatText(body), /Codex · not installed/);
 });
 
 test("renders streamed answers and ephemeral cards in the evidence-card style", async () => {

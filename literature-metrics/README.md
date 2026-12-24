@@ -161,12 +161,15 @@ section stays hidden and the columns keep working.
 ## Agent chat (read-only)
 
 The item pane’s **Ask** section (Chinese UI: **提问**) talks to the local
-agent-chat helper. Start that helper so it can write
+agent-chat helper. Zotero starts that helper in the background when the add-on
+loads; if it is stopped, **Start helper** starts it again. No terminal, clone,
+or `npm` command is required. The helper writes
 `<dataDir>/agent-chat/helper.json` under the existing `literature-zotero-mcp`
 data directory. The section reads that pairing file, calls `GET /v1/health` on
 `127.0.0.1`, and lists Claude Code, Codex, Grok Build / Cursor Agent, and
-Gemini CLI. Only a CLI that is installed and signed in can be chosen. If the
-helper is down, or no CLI is ready, the section says what to do next. It never
+Gemini CLI only after the helper is running and has probed the machine. Only a
+CLI that is installed and signed in can be chosen. If Node.js is missing, the
+section says so in plain words and links to the Node.js download page. It never
 asks for an API key. The helper never writes `~/.codex`, `~/.grok`, `~/.cursor`,
 or `~/.gemini`.
 

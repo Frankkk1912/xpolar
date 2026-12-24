@@ -113,6 +113,15 @@ try {
     if (problems.length > 0) throw new Error(problems.join(' '));
   });
 
+  await check('the Zotero add-on ships the bundled Ask helper', () => {
+    const versioned = find(/^literature-metrics-\d+\.\d+\.\d+\.xpi$/);
+    const xpiDir = join(work, 'xpi');
+    extract(versioned, xpiDir);
+    for (const rel of ['helper/index.mjs', 'src/agent-chat-launcher.js', 'helper/start-helper.vbs']) {
+      if (!existsSync(join(xpiDir, rel))) throw new Error(`XPI is missing ${rel}`);
+    }
+  });
+
   const pluginArchive = find(/^xpolar-.*\.zip$/);
   const pluginParent = join(work, 'plugin');
   extract(pluginArchive, pluginParent);
@@ -128,6 +137,9 @@ try {
     }
     if (existsSync(join(pluginDir, 'database-browser-runtime'))) throw new Error('The archive must not include database-browser-runtime.');
     if (existsSync(join(pluginDir, 'dsh-plugin'))) throw new Error('The archive must not include dsh-plugin.');
+    if (!existsSync(join(pluginDir, 'agent-chat', 'bundle', 'index.mjs'))) {
+      throw new Error('plugin archive is missing agent-chat/bundle/index.mjs');
+    }
   });
 
   await check('plugin archive carries Cursor/Grok manifests and the MCP launcher for committed bundles', () => {

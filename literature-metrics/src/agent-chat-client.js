@@ -48,6 +48,7 @@ var LiteratureAgentChatClient = (function () {
         token: token.trim(),
         pid: Number.isInteger(parsed.pid) ? parsed.pid : 0,
         helper_version: typeof parsed.helper_version === "string" ? parsed.helper_version : "",
+        helper_build: typeof parsed.helper_build === "string" ? parsed.helper_build : "",
       },
     };
   }
@@ -150,6 +151,7 @@ var LiteratureAgentChatClient = (function () {
     agents.sort((left, right) => AGENT_IDS.indexOf(left.id) - AGENT_IDS.indexOf(right.id));
     return {
       helper_version: body && typeof body.helper_version === "string" ? body.helper_version : "",
+      helper_build: body && typeof body.helper_build === "string" ? body.helper_build : "",
       mcp_ready: !!(body && body.mcp_ready),
       agents,
     };

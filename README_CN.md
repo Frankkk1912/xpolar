@@ -304,7 +304,7 @@ node --import ./runtime/node_modules/tsx/dist/loader.mjs --test "tests/*.test.mj
 (cd runtime && npm run typecheck && npm test)
 (cd fulltext-runtime && npm run typecheck && npm test)
 (cd literature-metrics && npm ci && npm run check && npm test && npm run package)
-(cd agent-chat && npm ci && npm test)
+(cd agent-chat && npm ci && npm test && npm run bundle)
 ```
 
 ### 相关文档

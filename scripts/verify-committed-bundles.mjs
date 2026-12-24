@@ -5,7 +5,7 @@
 //
 //   node scripts/verify-committed-bundles.mjs
 //
-// Requires `npm ci` in runtime/ and fulltext-runtime/ first (esbuild + pdfjs).
+// Requires `npm ci` in runtime/, fulltext-runtime/, and agent-chat/ first.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { BundleError, bundlePackage } from './bundle.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const packages = ['runtime', 'fulltext-runtime'];
+const packages = ['runtime', 'fulltext-runtime', 'agent-chat'];
 const inActions = process.env.GITHUB_ACTIONS === 'true';
 
 function fail(message) {
