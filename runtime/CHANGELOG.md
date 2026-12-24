@@ -12,6 +12,12 @@ All notable changes to Zoteus are documented here. The format is based on
 
 ### Fixed
 
+## [0.14.2] - 2026-12-23
+
+### Changed
+
+- Version aligned with the XPOLAR 0.14.2 patch release (bundled agent-chat helper with background auto-start, one-click Start helper, GUI PATH resolution, single-instance lock, and Ask sidebar CLI status). See the root CHANGELOG.
+
 ## [0.14.1] - 2026-12-20
 
 ### Changed

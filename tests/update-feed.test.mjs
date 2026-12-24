@@ -7,6 +7,11 @@ const read = (name) => JSON.parse(readFileSync(new URL(`../literature-metrics/${
 const manifest = read("manifest.json");
 const feed = read("update.json");
 const clone = (value) => JSON.parse(JSON.stringify(value));
+const published0141 = {
+  version: "0.14.1",
+  update_link: "https://github.com/Frankkk1912/ai4s-literature-workbench/releases/download/v0.14.1/literature-metrics-0.14.1.xpi",
+  update_hash: "sha256:656c36799f4d9f854e0cf2b100835a80d8c3e03fbc80454a237e0a66de5d8b2a",
+};
 const published0140 = {
   version: "0.14.0",
   update_link: "https://github.com/Frankkk1912/ai4s-literature-workbench/releases/download/v0.14.0/literature-metrics-0.14.0.xpi",
@@ -27,15 +32,15 @@ test("the committed feed describes the committed add-on", () => {
   assert.equal(newestEntry(feed).version, manifest.version);
 });
 
-test("the committed 0.14.1 feed keeps the packaged release hash", () => {
-  assert.equal(newestEntry(feed).version, "0.14.1");
+test("the committed 0.14.2 feed keeps the packaged release hash", () => {
+  assert.equal(newestEntry(feed).version, "0.14.2");
   assert.equal(
     newestEntry(feed).update_link,
-    "https://github.com/Frankkk1912/ai4s-literature-workbench/releases/download/v0.14.1/literature-metrics-0.14.1.xpi",
+    "https://github.com/Frankkk1912/ai4s-literature-workbench/releases/download/v0.14.2/literature-metrics-0.14.2.xpi",
   );
   assert.equal(
     newestEntry(feed).update_hash,
-    "sha256:656c36799f4d9f854e0cf2b100835a80d8c3e03fbc80454a237e0a66de5d8b2a",
+    "sha256:2c7f48c39faaab7864f23edc9dd1d499bada7d58ce6fad143d21cf9eff2e62ce",
   );
 });
 
@@ -66,7 +71,15 @@ test("negative controls: each broken feed is reported", () => {
 
 test("a link to a release newer than the one being built is refused", () => {
   assert.match(checkFeed({ manifest, feed, pluginVersion: "0.0.9" }).join(" "), /newer than the release/);
-  assert.deepEqual(checkFeed({ manifest, feed, pluginVersion: "0.14.1" }), []);
+  assert.deepEqual(checkFeed({ manifest, feed, pluginVersion: "0.14.2" }), []);
+});
+
+test("the published 0.14.1 feed entry keeps the released XPI hash and link", () => {
+  const entry = entryFor("0.14.1");
+  assert.ok(entry, "update.json must keep the published 0.14.1 entry");
+  assert.equal(entry.version, published0141.version);
+  assert.equal(entry.update_link, published0141.update_link);
+  assert.equal(entry.update_hash, published0141.update_hash);
 });
 
 test("the published 0.14.0 feed entry keeps the released XPI hash and link", () => {

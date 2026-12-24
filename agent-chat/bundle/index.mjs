@@ -144,7 +144,7 @@ function chmodPrivateFile(path) {
 }
 
 // src/version.ts
-var HELPER_VERSION = "0.14.1";
+var HELPER_VERSION = "0.14.2";
 var MCP_SERVER_ID = "ai4s-literature-zotero";
 
 // src/pairing.ts

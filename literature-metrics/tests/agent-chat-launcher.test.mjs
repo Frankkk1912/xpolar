@@ -125,7 +125,7 @@ test("ensureStarted replaces a healthy helper whose build does not match the bun
     health: async () => (runningBuild
       ? {
         state: "ready",
-        health: { helper_version: "0.14.1", helper_build: runningBuild },
+        health: { helper_version: "0.14.2", helper_build: runningBuild },
       }
       : { state: "helper_down" }),
   });
@@ -210,7 +210,7 @@ test("ensureStarted waits for the old helper lock and retries the start", async 
       runningBuild = build;
     },
     health: async () => (runningBuild
-      ? { state: "ready", health: { helper_version: "0.14.1", helper_build: runningBuild } }
+      ? { state: "ready", health: { helper_version: "0.14.2", helper_build: runningBuild } }
       : { state: "helper_down" }),
   });
   setTimeout(() => { lockHeld = false; }, 250);
@@ -239,7 +239,7 @@ test("ensureStarted does not treat a leftover old helper as a successful start",
       if (!runningBuild) runningBuild = LiteratureAgentChatLauncher.sha256Hex(bundled);
     },
     health: async () => (runningBuild
-      ? { state: "ready", health: { helper_version: "0.14.1", helper_build: runningBuild } }
+      ? { state: "ready", health: { helper_version: "0.14.2", helper_build: runningBuild } }
       : { state: "helper_down" }),
   });
   const result = await launcher.ensureStarted({ timeoutMs: 500 });
@@ -267,8 +267,8 @@ test("a lock whose pid is dead does not block helper replacement", async () => {
     stopHelper: async () => { oldUp = false; },
     spawnHelper: async () => { spawned += 1; running = true; },
     health: async () => {
-      if (running) return { state: "ready", health: { helper_version: "0.14.1", helper_build: build } };
-      if (oldUp) return { state: "ready", health: { helper_version: "0.14.1", helper_build: "old-build" } };
+      if (running) return { state: "ready", health: { helper_version: "0.14.2", helper_build: build } };
+      if (oldUp) return { state: "ready", health: { helper_version: "0.14.2", helper_build: "old-build" } };
       return { state: "helper_down" };
     },
   });
@@ -293,7 +293,7 @@ test("a lock whose pid is alive is still treated as held", async () => {
     readBundledHelper: async () => bundled,
     writeHelper: async () => {},
     health: async () => (oldUp
-      ? { state: "ready", health: { helper_version: "0.14.1", helper_build: "old-build" } }
+      ? { state: "ready", health: { helper_version: "0.14.2", helper_build: "old-build" } }
       : { state: "helper_down" }),
     stopHelper: async () => { oldUp = false; },
     spawnHelper: async () => { spawned += 1; },

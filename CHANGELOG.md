@@ -10,11 +10,29 @@ Versioning follows [Semantic Versioning](https://semver.org/lang/zh-CN/).
 
 ### Added
 
-- Zero-terminal Ask helper startup: a self-contained `agent-chat` bundle ships in the plugin archive and the Zotero add-on. Zotero starts the helper in the background with no console window, the Ask sidebar has a one-click **Start helper** action, and the Zotero MCP runtime can start the same helper. Node.js and the signed-in CLIs are resolved from GUI-missing install locations. A lockfile keeps one helper per `literature-zotero-mcp` data directory.
+### Changed
+
+### Fixed
+
+## [0.14.2] - 2026-12-23
+
+Patch release since v0.14.1. The Zotero add-on (literature-metrics) is 0.14.2. The add-on now ships a bundled agent-chat helper that starts in the background, with a one-click **Start helper** action, GUI PATH resolution, and a single-instance lock. The Ask sidebar no longer reports each CLI as `not installed` while the helper is stopped or still starting. The add-on update feed offers 0.14.2 beside the published 0.14.1, 0.14.0, 0.13.0, 0.12.0, and 0.11.0 entries.
+
+### Added
+
+- Bundled agent-chat helper with background auto-start (#110): a self-contained `agent-chat` bundle ships in the plugin archive and the Zotero add-on (`helper/index.mjs`). Zotero copies it into the data directory and starts it in the background with no console window. The Zotero MCP runtime can start the same helper. `--ensure` starts a detached helper or waits if one is already healthy.
+
+- One-click **Start helper** (#110): if the helper is stopped, the Ask sidebar shows **Local helper is not running** plus a **Start helper** button. While the helper is starting, the sidebar shows **Starting local helper…**. If Node.js is missing, the sidebar shows a friendly message and a link to install Node.
+
+- GUI PATH resolution (#110): the launcher rebuilds a GUI `PATH` (Homebrew, `/usr/local/bin`, nvm, volta, fnm, asdf, mise, Windows Node dirs) so Node.js and the signed-in CLIs are found from install locations a GUI process would otherwise miss. The helper does the same for CLI discovery.
+
+- Single-instance lock (#110): a `helper.lock` file keeps one helper per `literature-zotero-mcp` data directory across Zotero windows and restarts.
 
 ### Changed
 
-- The Ask sidebar no longer lists Claude Code, Codex, Grok Build, or Gemini CLI as `not installed` while the local helper is stopped or still starting. Per-CLI install state appears only after the running helper has probed the machine.
+- Ask sidebar CLI status (#110): the sidebar no longer lists Claude Code, Codex, Grok Build, or Gemini CLI as `not installed` while the local helper is stopped or still starting. Per-CLI install state appears only after the running helper has probed `claude`, `codex`, `agent`/`cursor-agent`/`grok`, and `gemini`.
+
+- The add-on update feed offers 0.14.2 at `releases/download/v0.14.2/literature-metrics-0.14.2.xpi` with the hash of the XPI the v0.14.2 release publishes. The published 0.14.1, 0.14.0, 0.13.0, 0.12.0, and 0.11.0 entries and hashes stay in `update.json`.
 
 ### Fixed
 
