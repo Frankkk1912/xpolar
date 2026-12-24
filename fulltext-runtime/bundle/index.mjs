@@ -149088,7 +149088,7 @@ function errorResult(error2) {
 }
 function createServer(broker) {
   const server = new McpServer(
-    { name: "ai4s-literature-fulltext", version: "0.14.1" },
+    { name: "ai4s-literature-fulltext", version: "0.14.2" },
     { capabilities: { tools: { listChanged: false } }, instructions: "This MCP retrieves PDFs through legal OA routes and optional institution-configured HTTP, verifies exact DOI and title, and emits compact hashed handoffs. The visible system browser works independently of HTTP retrieval and shares no cookies. Submit an asynchronous job then poll its status." }
   );
   server.registerTool("fulltext_capabilities", {
